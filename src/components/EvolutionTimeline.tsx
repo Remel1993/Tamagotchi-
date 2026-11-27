@@ -23,49 +23,101 @@ const TIMELINE_DAYS = [
     title: 'Día 1: Incubación',
     icon: '🥚',
     stage: EvolutionStage.EGG_INCUBATING,
-    desc: 'Huevo respirando y absorbiendo calor'
+    desc: 'Huevo dormido en su nido de paja'
   },
   {
     day: 2,
     title: 'Día 2: Moviéndose',
     icon: '🐣',
     stage: EvolutionStage.EGG_WIGGLING,
-    desc: 'El huevo se sacude con emoción'
+    desc: 'Se agita con su primera fisura'
   },
   {
     day: 3,
     title: 'Día 3: Grietas',
     icon: '⚡',
     stage: EvolutionStage.EGG_CRACKING,
-    desc: 'Aparecen profundas fisuras'
+    desc: 'Ventana rota: ¡asoman sus ojitos!'
   },
   {
     day: 4,
     title: 'Día 4: Descascarado',
     icon: '✨',
     stage: EvolutionStage.EGG_HATCHING,
-    desc: 'Trozos caen y asoma el pollito'
+    desc: 'Cabeza y alitas salen del cascarón'
   },
   {
     day: 5,
     title: 'Día 5: Pollito Bebé',
     icon: '🐥',
     stage: EvolutionStage.BABY_CHICK,
-    desc: 'Pollito sentado en su cascarón'
+    desc: 'Pollito pequeño en medio cascarón'
   },
   {
     day: 6,
-    title: 'Día 6: Creciendo',
+    title: 'Día 6: Pollito Joven',
     icon: '💛',
     stage: EvolutionStage.BABY_CHICK,
-    desc: 'Fortalecimiento con Zumba'
+    desc: 'Sale de pie con crestita y colita'
   },
   {
     day: 7,
     title: 'Día 7+: Pollo Adulto',
     icon: '👑',
     stage: EvolutionStage.ADULT_CHICK,
-    desc: 'Mascota adulta desarrollada'
+    desc: 'Cresta roja, barba y gran plumaje'
+  }
+];
+
+const DOG_TIMELINE_DAYS = [
+  {
+    day: 1,
+    title: 'Día 1: Recién Nacido',
+    icon: '🐶',
+    stage: EvolutionStage.EGG_INCUBATING,
+    desc: 'Bebé chiquito en su cojín y lazo'
+  },
+  {
+    day: 2,
+    title: 'Día 2: Juguetón',
+    icon: '🐾',
+    stage: EvolutionStage.EGG_WIGGLING,
+    desc: 'Crece con pechera crema y collar'
+  },
+  {
+    day: 3,
+    title: 'Día 3: Curioso',
+    icon: '👃',
+    stage: EvolutionStage.EGG_CRACKING,
+    desc: 'Oreja levantada y mancha en frente'
+  },
+  {
+    day: 4,
+    title: 'Día 4: Aventurero',
+    icon: '⚡',
+    stage: EvolutionStage.EGG_HATCHING,
+    desc: 'Pañuelo naranja, copete y cola'
+  },
+  {
+    day: 5,
+    title: 'Día 5: Perrito Joven',
+    icon: '🐕',
+    stage: EvolutionStage.BABY_CHICK,
+    desc: 'Orejas paradas y melena en pecho'
+  },
+  {
+    day: 6,
+    title: 'Día 6: Atleta',
+    icon: '💪',
+    stage: EvolutionStage.BABY_CHICK,
+    desc: 'Banda deportiva y patas crema'
+  },
+  {
+    day: 7,
+    title: 'Día 7+: Campeón',
+    icon: '🏆',
+    stage: EvolutionStage.ADULT_CHICK,
+    desc: 'Gran porte, corona y medalla oro'
   }
 ];
 
@@ -75,6 +127,8 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
 }) => {
   const totalEffectiveSeconds = state.elapsedSeconds + state.growthBonusSeconds;
   const timingInfo = getTimeUntilNextStage(totalEffectiveSeconds);
+  const isDog = state.species === 'dog';
+  const daysList = isDog ? DOG_TIMELINE_DAYS : TIMELINE_DAYS;
 
   return (
     <div className="w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-xl text-slate-100 space-y-4">
@@ -86,7 +140,9 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-black text-amber-300 font-mono flex items-center gap-2">
-              CICLO EVOLUTIVO DE 7 DÍAS (HUEVO A POLLO)
+              {isDog
+                ? 'CICLO EVOLUTIVO DE 7 DÍAS (CACHORRO A CAMPEÓN)'
+                : 'CICLO EVOLUTIVO DE 7 DÍAS (HUEVO A POLLO)'}
             </h3>
             <p className="text-[11px] text-slate-400">
               Día actual: <strong className="text-slate-200">Día {timingInfo.currentDay} de 7</strong>
@@ -110,7 +166,7 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
 
       {/* 7-Days Horizontal Roadmap / Steps */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-        {TIMELINE_DAYS.map((item) => {
+        {daysList.map((item) => {
           const isPast = timingInfo.currentDay > item.day;
           const isCurrent = timingInfo.currentDay === item.day;
           const isFuture = timingInfo.currentDay < item.day;
@@ -153,30 +209,32 @@ export const EvolutionTimeline: React.FC<EvolutionTimelineProps> = ({
       </div>
 
       {/* Zumba Fitness Growth Booster Callout */}
-      <div className="bg-gradient-to-r from-amber-950/40 via-yellow-950/20 to-slate-950 border border-amber-500/30 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-amber-950/30 border border-amber-500/30 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-lg shrink-0">
             🔥
           </div>
           <div className="text-xs">
             <span className="font-bold text-amber-300 block">
-              ¡Acelera el desarrollo del huevo bailando Zumba!
+              Acelera el desarrollo bailando Zumba
             </span>
-            <span className="text-slate-400">
-              Cada sesión de 15 minutos de Zumba otorga{' '}
-              <strong className="text-slate-200">+2 horas de calor biológico</strong> para que tu pollito nazca más rápido y sano.
+            <span className="text-slate-300">
+              Cada sesión diaria de 20 minutos otorga{' '}
+              <strong className="text-slate-100">+1 Día (+24h) de crecimiento</strong> y +35% de Salud Vital.
             </span>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={onOpenZumba}
-          className="flex items-center justify-center gap-1.5 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 text-slate-950 font-black px-4 py-2 rounded-xl text-xs shadow-md cursor-pointer active:scale-95 transition-all shrink-0"
+          className="min-h-[44px] flex items-center justify-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold px-4 py-2 rounded-2xl text-xs cursor-pointer active:scale-95 transition-all shrink-0"
         >
-          <Flame className="w-3.5 h-3.5" />
-          Bailar Zumba (+2h Impulso)
+          <Flame className="w-4 h-4" />
+          <span>Ir a Zumba (+24h)</span>
         </button>
       </div>
     </div>
   );
 };
+

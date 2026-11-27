@@ -127,8 +127,8 @@ class NotificationManager {
       try {
         const notif = new Notification(title, {
           body,
-          icon: '/assets/icon.png', // or standard browser icon
-          badge: '/assets/icon.png',
+          icon: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png',
           tag: 'tamagotchi-reminder',
           silent: !settings.soundEnabled
         });
@@ -173,6 +173,27 @@ class NotificationManager {
     }
   }
 
+  private personalizeNotification(
+    notif: { title: string; body: string; icon: string },
+    petName: string,
+    species?: TamagotchiState['species']
+  ) {
+    const isDog = species === 'dog';
+    const petNoun = isDog ? 'perrito' : 'pollito';
+    const cleanName = petName?.trim() || (isDog ? 'Toby' : 'Piolín');
+    return {
+      ...notif,
+      title: notif.title
+        .replace(/Piolín/g, cleanName)
+        .replace(/pollito/g, petNoun)
+        .replace(/Pollo Adulto/g, isDog ? 'Perro Campeón' : 'Pollo Adulto'),
+      body: notif.body
+        .replace(/Piolín/g, cleanName)
+        .replace(/pollito/g, petNoun)
+        .replace(/arrocito/g, isDog ? 'croquetas' : 'arrocito')
+    };
+  }
+
   // Trigger contextual Duolingo reminder based on state
   public checkAndTriggerReminder(state: TamagotchiState) {
     if (state.isDead) return;
@@ -213,20 +234,25 @@ class NotificationManager {
     }
 
     if (chosenNotif) {
+      const personalized = this.personalizeNotification(chosenNotif, state.name, state.species);
       this.lastNotificationTimestamp = now;
-      this.sendPushNotification(chosenNotif.title, chosenNotif.body, chosenNotif.icon);
+      this.sendPushNotification(personalized.title, personalized.body, personalized.icon);
     }
   }
 
   // Quick test notification for the user to verify in browser/mobile
-  public sendTestDuolingoNotification() {
+  public sendTestDuolingoNotification(petName = 'Piolín', species?: TamagotchiState['species']) {
     const list = [
       { title: '🐥 ¡Piolín dice: "No te olvides de mí!"', body: 'Modo Duolingo activado: ¿Ya tomaste tu agua y le diste amor a tu pollito? ❤️', icon: '🐥' },
       { title: '🍙 "Tengo hambre de arrocito..."', body: 'Tu Tamagotchi está vigilando tu racha de cuidados diarios. ¡No lo dejes pasar hambre!', icon: '🍙' },
-      { title: '💧 ¡Recordatorio de Hidratación!', body: 'Bebe un vaso de agua ahora mismo para mantenerte saludable y darle energía a tu huevo.', icon: '💧' },
+      { title: '💧 ¡Recordatorio de Hidratación!', body: 'Bebe un vaso de agua ahora mismo para mantenerte saludable y darle energía a tu mascota.', icon: '💧' },
       { title: '💃 ¡Hora del Zumba Fitness!', body: '20 minutos de baile para avanzar 1 día (+24h) y recargar salud al 100%.', icon: '💃' }
     ];
-    const picked = list[Math.floor(Math.random() * list.length)];
+    const picked = this.personalizeNotification(
+      list[Math.floor(Math.random() * list.length)],
+      petName,
+      species
+    );
     this.sendPushNotification(picked.title, picked.body, picked.icon);
     return picked;
   }

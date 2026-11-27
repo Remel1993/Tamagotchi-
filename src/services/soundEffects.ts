@@ -22,6 +22,14 @@ class TamagotchiAudio {
     }
   }
 
+  public unlockAudio() {
+    try {
+      this.initCtx();
+    } catch {
+      // Ignore
+    }
+  }
+
   public setEnabled(enabled: boolean) {
     this.soundEnabled = enabled;
   }

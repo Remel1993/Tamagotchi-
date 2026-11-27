@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { EvolutionStage, DisplayMode, ActiveScreen, PetSpecies } from '../types/tamagotchi';
 import { DogPetRenderer } from './DogPetRenderer';
+import { BathDuckSweep } from './BathDuckSprite';
 
 interface EggPetRendererProps {
   stage: EvolutionStage;
@@ -26,6 +27,7 @@ interface EggPetRendererProps {
   eggCrackLevel?: number;
   mood?: string;
   isMiniGameMultiplePets?: boolean;
+  ageDays?: number;
 }
 
 export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
@@ -48,7 +50,8 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
   healthPercent = 100,
   onPetClick,
   scale = 1.0,
-  isMiniGameMultiplePets = false
+  isMiniGameMultiplePets = false,
+  ageDays
 }) => {
   if (species === 'dog') {
     return (
@@ -72,6 +75,7 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
         onPetClick={onPetClick}
         scale={scale}
         isMiniGameMultiplePets={isMiniGameMultiplePets}
+        ageDays={ageDays}
       />
     );
   }
@@ -93,6 +97,12 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
   const darkDetail = isLcd ? '#0f2414' : isPixel ? '#1c1917' : '#2b1810';
   const blushColor = isLcd ? '#73986a' : isPixel ? '#fb7185' : '#fba882';
   const poopColor = isLcd ? '#112716' : isPixel ? '#92400e' : '#b45309';
+  const combColor = isLcd ? '#142c19' : isPixel ? '#dc2626' : '#ef4444';
+  const combHighlight = isLcd ? '#2d5a37' : '#fca5a5';
+  const nestColor = isLcd ? '#2d5a37' : isPixel ? '#b45309' : '#d97706';
+  const nestStraw = isLcd ? '#73986a' : isPixel ? '#eab308' : '#fbbf24';
+  const chestCream = isLcd ? '#73986a' : isPixel ? '#fef08a' : '#fffbeb';
+  const resolvedAgeDays = ageDays ?? (stage === EvolutionStage.BABY_CHICK ? 5 : stage);
 
   // --- STAGE: DEAD (Ghost Chick with Angel Halo and Tombstone) ---
   const renderDeadScreen = () => (
@@ -158,163 +168,184 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
     </g>
   );
 
-  // --- STAGE 1: INCUBATING EGG (Smooth, cute, sleeping ivory egg with blush) ---
+  // --- STAGE 1: INCUBATING EGG IN WARM STRAW NEST (Day 1) ---
   const renderEggIncubating = () => {
     const isPlaying = activeScreen === 'game';
     const tiltAngle = isPlaying ? (petDirection === 'left' ? -16 : 16) : 0;
 
     return (
-      <motion.g
-        animate={
-          isPlaying
-            ? { rotate: [tiltAngle - 3, tiltAngle + 3, tiltAngle - 3], scale: [1.05, 1.1, 1.05] }
-            : { scale: [1, 1.025, 1], y: [0, -3, 0] }
-        }
-        transition={{ duration: isPlaying ? 0.35 : 2.2, repeat: Infinity, ease: 'easeInOut' }}
-        style={{ originX: '100px', originY: '140px' }}
-      >
-        {/* Plump Clean White Egg Body */}
-        <path
-          d="M 100 38 C 144 38 160 84 160 126 C 160 162 136 178 100 178 C 64 178 40 162 40 126 C 40 84 56 38 100 38 Z"
-          fill={eggColor}
+      <g id="egg-day1-nest">
+        {/* Cozy Woven Straw Nest Base */}
+        <ellipse
+          cx="100"
+          cy="168"
+          rx="62"
+          ry="18"
+          fill={nestColor}
           stroke={strokeColor}
-          strokeWidth={isPixel || isLcd ? 5 : 4}
+          strokeWidth="3.5"
+        />
+        <path
+          d="M 46 164 Q 72 178 100 176 Q 128 178 154 164"
+          fill="none"
+          stroke={nestStraw}
+          strokeWidth="4"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 56 172 Q 100 184 144 172"
+          fill="none"
+          stroke={nestStraw}
+          strokeWidth="3"
+          strokeLinecap="round"
         />
 
-        {/* Egg Base Shadow */}
-        {!isLcd && (
+        <motion.g
+          animate={
+            isPlaying
+              ? { rotate: [tiltAngle - 3, tiltAngle + 3, tiltAngle - 3], scale: [1.05, 1.1, 1.05] }
+              : { scale: [1, 1.025, 1], y: [0, -2.5, 0] }
+          }
+          transition={{ duration: isPlaying ? 0.35 : 2.2, repeat: Infinity, ease: 'easeInOut' }}
+          style={{ originX: '100px', originY: '140px' }}
+        >
+          {/* Compact Speckled Egg tucked inside nest */}
           <path
-            d="M 52 148 C 65 168 82 176 100 176 C 118 176 135 168 148 148 C 135 162 118 168 100 168 C 82 168 65 162 52 148 Z"
-            fill={eggShadow}
+            d="M 100 44 C 142 44 156 88 156 126 C 156 156 134 172 100 172 C 66 172 44 156 44 126 C 44 88 58 44 100 44 Z"
+            fill={eggColor}
+            stroke={strokeColor}
+            strokeWidth={isPixel || isLcd ? 5 : 4}
           />
-        )}
 
-        {/* Soft Sleepy / Playful Eyes */}
-        <g id="egg-sleep-face">
-          {isPlaying ? (
-            <>
-              <circle cx="82" cy="116" r="5" fill={darkDetail} />
-              <circle cx="118" cy="116" r="5" fill={darkDetail} />
-              {!isLcd && (
-                <>
-                  <circle cx="80" cy="114" r="1.8" fill="#fff" />
-                  <circle cx="116" cy="114" r="1.8" fill="#fff" />
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              <path
-                d="M 78 116 Q 88 124 98 116"
-                stroke={strokeColor}
-                strokeWidth="4"
-                strokeLinecap="round"
-                fill="none"
-              />
-              <path
-                d="M 102 116 Q 112 124 122 116"
-                stroke={strokeColor}
-                strokeWidth="4"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </>
-          )}
-          {/* Tiny sweet beak/smile */}
-          <polygon points="96,124 104,124 100,131" fill={beakColor} stroke={strokeColor} strokeWidth="1.5" />
-
-          {/* Rosy blush cheeks */}
+          {/* Subtle Speckle Pattern */}
           {!isLcd && (
+            <g opacity={0.45}>
+              <circle cx="72" cy="74" r="4.5" fill={eggShadow} />
+              <circle cx="128" cy="82" r="5.5" fill={eggShadow} />
+              <circle cx="62" cy="138" r="4" fill={eggShadow} />
+              <circle cx="136" cy="142" r="4" fill={eggShadow} />
+            </g>
+          )}
+
+          {/* Egg Base Shadow */}
+          {!isLcd && (
+            <path
+              d="M 55 144 C 66 162 82 169 100 169 C 118 169 134 162 145 144 C 134 157 118 163 100 163 C 82 163 66 157 55 144 Z"
+              fill={eggShadow}
+            />
+          )}
+
+          {/* Soft Sleepy / Playful Eyes */}
+          <g id="egg-sleep-face">
+            {isPlaying ? (
+              <>
+                <circle cx="82" cy="114" r="5" fill={darkDetail} />
+                <circle cx="118" cy="114" r="5" fill={darkDetail} />
+                {!isLcd && (
+                  <>
+                    <circle cx="80" cy="112" r="1.8" fill="#fff" />
+                    <circle cx="116" cy="112" r="1.8" fill="#fff" />
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <path d="M 78 114 Q 88 122 98 114" stroke={strokeColor} strokeWidth="4" strokeLinecap="round" fill="none" />
+                <path d="M 102 114 Q 112 122 122 114" stroke={strokeColor} strokeWidth="4" strokeLinecap="round" fill="none" />
+              </>
+            )}
+            <polygon points="96,122 104,122 100,129" fill={beakColor} stroke={strokeColor} strokeWidth="1.5" />
+            {!isLcd && (
+              <>
+                <ellipse cx="72" cy="120" rx="7" ry="5" fill={blushColor} opacity={0.7} />
+                <ellipse cx="128" cy="120" rx="7" ry="5" fill={blushColor} opacity={0.7} />
+              </>
+            )}
+          </g>
+
+          {/* Zzz animations if not playing */}
+          {!isPlaying && (
             <>
-              <ellipse cx="72" cy="122" rx="7" ry="5" fill={blushColor} opacity={0.7} />
-              <ellipse cx="128" cy="122" rx="7" ry="5" fill={blushColor} opacity={0.7} />
+              <motion.text
+                x="136"
+                y="66"
+                fontSize="15"
+                fontWeight="900"
+                fill={strokeColor}
+                animate={{ y: [66, 48, 66], opacity: [0.3, 1, 0.3] }}
+                transition={{ duration: 2, repeat: Infinity }}
+              >
+                z
+              </motion.text>
+              <motion.text
+                x="150"
+                y="48"
+                fontSize="19"
+                fontWeight="900"
+                fill={strokeColor}
+                animate={{ y: [48, 26, 48], opacity: [0.2, 0.9, 0.2] }}
+                transition={{ duration: 2, repeat: Infinity, delay: 0.4 }}
+              >
+                Z
+              </motion.text>
             </>
           )}
-        </g>
+        </motion.g>
 
-        {/* Warm Sparks / Heat Embers in Game Mode */}
-        {isPlaying && (
-          <g>
-            <circle cx={petDirection === 'left' ? 45 : 155} cy="95" r="4" fill={isLcd ? '#1b3b22' : '#f59e0b'} />
-            <circle cx={petDirection === 'left' ? 35 : 165} cy="115" r="2.5" fill={isLcd ? '#1b3b22' : '#f97316'} />
-            <circle cx={petDirection === 'left' ? 55 : 145} cy="75" r="3" fill={isLcd ? '#1b3b22' : '#fbbf24'} />
-          </g>
-        )}
-
-        {/* Zzz animations if not playing */}
-        {!isPlaying && (
-          <>
-            <motion.text
-              x="136"
-              y="66"
-              fontSize="15"
-              fontWeight="900"
-              fill={strokeColor}
-              animate={{ y: [66, 48, 66], opacity: [0.3, 1, 0.3] }}
-              transition={{ duration: 2, repeat: Infinity }}
-            >
-              z
-            </motion.text>
-            <motion.text
-              x="150"
-              y="48"
-              fontSize="19"
-              fontWeight="900"
-              fill={strokeColor}
-              animate={{ y: [48, 26, 48], opacity: [0.2, 0.9, 0.2] }}
-              transition={{ duration: 2, repeat: Infinity, delay: 0.4 }}
-            >
-              Z
-            </motion.text>
-          </>
-        )}
-      </motion.g>
+        {/* Front Rim of Straw Nest overlapping egg bottom */}
+        <path
+          d="M 42 162 Q 100 184 158 162 Q 144 177 100 179 Q 56 177 42 162 Z"
+          fill={nestStraw}
+          stroke={strokeColor}
+          strokeWidth="3"
+        />
+      </g>
     );
   };
 
-  // --- STAGE 2: WIGGLING EGG (Rocking playfully with happy eyes) ---
+  // --- STAGE 2: WIGGLING EGG WITH FIRST HAIRLINE CRACK & WARMTH SPOTS (Day 2) ---
   const renderEggWiggling = () => (
     <motion.g
       animate={{
-        rotate: [-12, 12, -12],
-        y: [0, -8, 0],
-        x: [-4, 4, -4]
+        rotate: [-14, 14, -14],
+        y: [0, -10, 0],
+        x: [-5, 5, -5]
       }}
-      transition={{ duration: 0.65, repeat: Infinity, ease: 'easeInOut' }}
+      transition={{ duration: 0.6, repeat: Infinity, ease: 'easeInOut' }}
       style={{ originX: '100px', originY: '170px' }}
     >
       <path
-        d="M 100 38 C 144 38 160 84 160 126 C 160 162 136 178 100 178 C 64 178 40 162 40 126 C 40 84 56 38 100 38 Z"
+        d="M 100 36 C 146 36 162 84 162 126 C 162 162 138 178 100 178 C 62 178 38 162 38 126 C 38 84 54 36 100 36 Z"
         fill={eggColor}
         stroke={strokeColor}
         strokeWidth={isPixel || isLcd ? 5 : 4}
       />
 
+      {/* Warm Amber Incubation Spots */}
+      {!isLcd && (
+        <g opacity={0.65}>
+          <circle cx="66" cy="82" r="7" fill="#fde68a" />
+          <circle cx="136" cy="96" r="8" fill="#fde68a" />
+          <circle cx="72" cy="148" r="6" fill="#fde68a" />
+        </g>
+      )}
+
+      {/* First Starter Hairline Crack near top right */}
+      <path
+        d="M 122 46 L 114 62 L 126 74 L 116 86"
+        stroke={strokeColor}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+
       {/* Cute Winking / Happy Expression */}
       <g id="egg-wiggling-face">
-        {/* Wink left */}
-        <path
-          d="M 74 114 L 86 121 L 74 128"
-          stroke={strokeColor}
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {/* Wink right */}
-        <path
-          d="M 126 114 L 114 121 L 126 128"
-          stroke={strokeColor}
-          strokeWidth="4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-        {/* Open cute beak */}
+        <path d="M 74 114 L 86 121 L 74 128" stroke={strokeColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <path d="M 126 114 L 114 121 L 126 128" stroke={strokeColor} strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         <polygon points="94,120 106,120 100,132" fill={beakColor} stroke={strokeColor} strokeWidth="2" />
         <polygon points="97,124 103,124 100,129" fill={beakInside} />
-
-        {/* Cheek blush */}
         {!isLcd && (
           <>
             <circle cx="68" cy="126" r="6" fill={blushColor} opacity={0.8} />
@@ -324,41 +355,51 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
       </g>
 
       {/* Motion sparks */}
-      <line x1="28" y1="130" x2="16" y2="136" stroke={strokeColor} strokeWidth="3" strokeLinecap="round" />
-      <line x1="172" y1="130" x2="184" y2="136" stroke={strokeColor} strokeWidth="3" strokeLinecap="round" />
+      <line x1="26" y1="118" x2="12" y2="124" stroke={strokeColor} strokeWidth="3.2" strokeLinecap="round" />
+      <line x1="28" y1="138" x2="16" y2="146" stroke={strokeColor} strokeWidth="3.2" strokeLinecap="round" />
+      <line x1="174" y1="118" x2="188" y2="124" stroke={strokeColor} strokeWidth="3.2" strokeLinecap="round" />
+      <line x1="172" y1="138" x2="184" y2="146" stroke={strokeColor} strokeWidth="3.2" strokeLinecap="round" />
     </motion.g>
   );
 
-  // --- STAGE 3: CRACKING EGG (Zig-zag fracture spreading across the egg) ---
+  // --- STAGE 3: CRACKING EGG WITH PEEKING EYE WINDOW (Day 3) ---
   const renderEggCracking = () => (
     <motion.g
-      animate={{ rotate: [-5, 5, -5], y: [0, -4, 0] }}
-      transition={{ duration: 0.5, repeat: Infinity }}
+      animate={{ rotate: [-6, 6, -6], y: [0, -5, 0] }}
+      transition={{ duration: 0.45, repeat: Infinity }}
       style={{ originX: '100px', originY: '170px' }}
     >
       <path
-        d="M 100 38 C 144 38 160 84 160 126 C 160 162 136 178 100 178 C 64 178 40 162 40 126 C 40 84 56 38 100 38 Z"
+        d="M 100 34 C 148 34 164 82 164 126 C 164 164 138 180 100 180 C 62 180 36 164 36 126 C 36 82 52 34 100 34 Z"
         fill={eggColor}
         stroke={strokeColor}
         strokeWidth={isPixel || isLcd ? 5 : 4}
       />
 
-      {/* Cute Surprised Eyes */}
-      <circle cx="80" cy="112" r="6" fill={darkDetail} />
-      <circle cx="120" cy="112" r="6" fill={darkDetail} />
-      {!isLcd && (
-        <>
-          <circle cx="78" cy="109.5" r="2.2" fill="#ffffff" />
-          <circle cx="118" cy="109.5" r="2.2" fill="#ffffff" />
-          <circle cx="68" cy="122" r="6" fill={blushColor} opacity={0.7} />
-          <circle cx="132" cy="122" r="6" fill={blushColor} opacity={0.7} />
-        </>
-      )}
-      <ellipse cx="100" cy="124" rx="4" ry="5.5" fill={beakColor} stroke={strokeColor} strokeWidth="1.5" />
+      {/* Open Triangular Peek Window showing yellow chick feathers & 1 bright eye */}
+      <g id="egg-peek-window">
+        <polygon
+          points="72,96 128,92 114,124 84,122"
+          fill={chickColor}
+          stroke={strokeColor}
+          strokeWidth="3.5"
+          strokeLinejoin="round"
+        />
+        {/* Peeking Bright Chick Eyes inside crack! */}
+        <circle cx="89" cy="108" r="5.5" fill={darkDetail} />
+        <circle cx="111" cy="108" r="5.5" fill={darkDetail} />
+        {!isLcd && (
+          <>
+            <circle cx="87" cy="106" r="2" fill="#ffffff" />
+            <circle cx="109" cy="106" r="2" fill="#ffffff" />
+          </>
+        )}
+        <polygon points="96,112 104,112 100,119" fill={beakColor} />
+      </g>
 
-      {/* Characteristic Zig-Zag Eggshell Crack line */}
+      {/* Deep Jagged Fractures spreading from the window */}
       <path
-        d="M 40 126 L 62 112 L 84 130 L 100 108 L 122 132 L 140 114 L 160 126"
+        d="M 38 124 L 62 108 L 72 96 M 128 92 L 142 112 L 162 124"
         stroke={strokeColor}
         strokeWidth="4"
         strokeLinecap="round"
@@ -366,68 +407,107 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
         fill="none"
       />
       <path
-        d="M 100 108 L 96 82 L 108 60 L 100 38"
+        d="M 94 94 L 88 64 L 106 46 L 100 34"
         stroke={strokeColor}
         strokeWidth="3.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         fill="none"
       />
+      <path
+        d="M 102 124 L 94 148 L 110 166"
+        stroke={strokeColor}
+        strokeWidth="3.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+
+      {/* Falling tiny shell chip */}
+      <motion.polygon
+        points="154,146 164,140 166,152"
+        fill={eggColor}
+        stroke={strokeColor}
+        strokeWidth="2.5"
+        animate={{ y: [0, 14, 0], opacity: [1, 0.3, 1] }}
+        transition={{ duration: 1.4, repeat: Infinity }}
+      />
     </motion.g>
   );
 
-  // --- STAGE 4: PEELING EGG (The top shell pops up, baby chick peeks out) ---
+  // --- STAGE 4: HATCHING EGG - CHICK HEAD + FLAPPING WINGS BURSTING OUT (Day 4) ---
   const renderEggHatching = () => (
     <g id="egg-hatching-split">
-      {/* Baby chick popping out */}
       <motion.g
-        animate={{ y: [0, -5, 0] }}
-        transition={{ duration: 0.6, repeat: Infinity, ease: 'easeInOut' }}
+        animate={{ y: [0, -6, 0] }}
+        transition={{ duration: 0.55, repeat: Infinity, ease: 'easeInOut' }}
       >
         {/* Chick Head */}
-        <circle cx="100" cy="118" r="44" fill={chickColor} stroke={strokeColor} strokeWidth="4" />
+        <circle cx="100" cy="112" r="46" fill={chickColor} stroke={strokeColor} strokeWidth="4" />
 
-        {/* Head Sprout / Double Tuft */}
+        {/* Big Fluffy Double Tuft */}
         <path
-          d="M 94 76 C 90 62 98 58 100 68 C 102 58 110 62 106 76 Z"
+          d="M 92 68 C 86 50 97 46 100 58 C 103 46 114 50 108 68 Z"
           fill={chickColor}
           stroke={strokeColor}
           strokeWidth="3.5"
         />
 
-        {/* Eyes with specular highlights */}
-        <circle cx="82" cy="112" r="7.5" fill={darkDetail} />
-        <circle cx="118" cy="112" r="7.5" fill={darkDetail} />
+        {/* Sparkling Eyes */}
+        <circle cx="82" cy="108" r="7.5" fill={darkDetail} />
+        <circle cx="118" cy="108" r="7.5" fill={darkDetail} />
         {!isLcd && (
           <>
-            <circle cx="79.5" cy="109" r="2.8" fill="#ffffff" />
-            <circle cx="115.5" cy="109" r="2.8" fill="#ffffff" />
-            <circle cx="70" cy="124" r="7" fill={blushColor} opacity={0.7} />
-            <circle cx="130" cy="124" r="7" fill={blushColor} opacity={0.7} />
+            <circle cx="79.5" cy="105" r="2.8" fill="#ffffff" />
+            <circle cx="115.5" cy="105" r="2.8" fill="#ffffff" />
+            <circle cx="69" cy="120" r="7" fill={blushColor} opacity={0.75} />
+            <circle cx="131" cy="120" r="7" fill={blushColor} opacity={0.75} />
           </>
         )}
 
-        {/* Beak */}
-        <polygon points="90,118 110,118 100,132" fill={beakColor} stroke={strokeColor} strokeWidth="2.5" />
-        <polygon points="94,124 106,124 100,130" fill={beakInside} />
+        {/* Happy Open Beak */}
+        <polygon points="90,114 110,114 100,128" fill={beakColor} stroke={strokeColor} strokeWidth="2.5" />
+        <polygon points="94,120 106,120 100,126" fill={beakInside} />
+
+        {/* Little Wings bursting out prominently on both sides */}
+        <g transform="translate(54, 118)">
+          <motion.path
+            d="M 0 -4 C -24 -14 -28 8 -6 14 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{ rotate: [-8, 12, -8] }}
+            transition={{ duration: 0.5, repeat: Infinity }}
+          />
+        </g>
+        <g transform="translate(146, 118)">
+          <motion.path
+            d="M 0 -4 C 24 -14 28 8 6 14 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{ rotate: [8, -12, 8] }}
+            transition={{ duration: 0.5, repeat: Infinity }}
+          />
+        </g>
       </motion.g>
 
       {/* Bottom Cracked Shell */}
       <path
-        d="M 40 126 L 62 112 L 84 130 L 100 108 L 122 132 L 140 114 L 160 126 C 160 162 136 178 100 178 C 64 178 40 162 40 126 Z"
+        d="M 38 128 L 62 114 L 84 132 L 100 110 L 122 134 L 140 116 L 162 128 C 162 164 138 180 100 180 C 62 180 38 164 38 128 Z"
         fill={eggColor}
         stroke={strokeColor}
         strokeWidth="4"
       />
 
-      {/* Top Shell Half Popping Upward */}
+      {/* Top Shell Cap Tilted High Off */}
       <motion.g
-        animate={{ y: [-4, -18, -4], rotate: [-6, 8, -6] }}
-        transition={{ duration: 0.8, repeat: Infinity, ease: 'easeInOut' }}
-        style={{ originX: '100px', originY: '60px' }}
+        animate={{ y: [-12, -26, -12], rotate: [-14, 12, -14] }}
+        transition={{ duration: 0.75, repeat: Infinity, ease: 'easeInOut' }}
+        style={{ originX: '100px', originY: '56px' }}
       >
         <path
-          d="M 100 38 C 144 38 156 68 154 96 L 138 82 L 120 104 L 100 80 L 82 102 L 62 84 L 46 96 C 44 68 56 38 100 38 Z"
+          d="M 100 32 C 142 32 154 60 152 86 L 136 74 L 118 94 L 100 72 L 82 94 L 64 74 L 48 86 C 46 60 58 32 100 32 Z"
           fill={eggColor}
           stroke={strokeColor}
           strokeWidth="4"
@@ -676,13 +756,13 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
     );
   };
 
-  // --- STAGE 5: BABY CHICK IN EGGSHELL (EXACT MATCH TO REFERENCE IMAGE!) ---
+  // --- STAGE 5 (Day 5: Baby in Shell) & DAY 6 (Young Chick Out of Shell with Budding Comb) ---
   const renderBabyChick = () => {
     const isEating = activeScreen === 'animating_eating';
     const isPlaying = activeScreen === 'game';
+    const isDay6Teen = resolvedAgeDays >= 6;
     const lookX = isPlaying ? (petDirection === 'left' ? -6 : 6) : 0;
 
-    // If sleeping or lights are off, completely freeze movement
     const bodyAnimation = isDarkSleep
       ? { y: 0, rotate: 0 }
       : isEating
@@ -693,88 +773,142 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
 
     const bodyDuration = isDarkSleep ? 0 : isEating ? 0.25 : isLowHealth ? 2.0 : 1.2;
 
-    return (
-      <motion.g
-        animate={bodyAnimation}
-        transition={{ duration: bodyDuration, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
-        style={{ originX: '100px', originY: '170px' }}
-      >
-        {/* 1. CHICK BODY & HEAD */}
-        <g id="chick-character">
-          {/* Head & Body Silhouette */}
+    if (isDay6Teen) {
+      // DAY 6: Young Chick standing OUT of broken shell pieces, budding mini red comb, taller body, tail tuft
+      return (
+        <motion.g
+          id="chick-day6-teen"
+          animate={bodyAnimation}
+          transition={{ duration: bodyDuration, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+          style={{ originX: '100px', originY: '170px' }}
+        >
+          {/* Discarded Shell Fragments beside feet */}
+          <polygon points="30,174 48,164 56,178" fill={eggColor} stroke={strokeColor} strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="150,176 164,162 174,174" fill={eggColor} stroke={strokeColor} strokeWidth="2.5" strokeLinejoin="round" />
+
+          {/* Emerging Orange Legs & Feet */}
+          <path d="M 85 154 L 85 174 M 76 174 L 94 174" stroke={beakColor} strokeWidth="4" strokeLinecap="round" />
+          <path d="M 115 154 L 115 174 M 106 174 L 124 174" stroke={beakColor} strokeWidth="4" strokeLinecap="round" />
+
+          {/* Small Budding Tail Feather */}
           <path
-            d="M 100 48 C 142 48 158 84 158 126 C 158 144 146 158 100 158 C 54 158 42 144 42 126 C 42 84 58 48 100 48 Z"
+            d="M 48 128 C 32 122 32 138 46 144 Z"
+            fill={chickShadow}
+            stroke={strokeColor}
+            strokeWidth="3"
+          />
+
+          {/* Taller Pear-Shaped Young Chick Body */}
+          <path
+            d="M 100 48 C 140 48 156 84 156 126 C 156 154 134 162 100 162 C 66 162 44 154 44 126 C 44 84 60 48 100 48 Z"
             fill={chickColor}
             stroke={strokeColor}
             strokeWidth="4"
           />
 
-          {/* Head Top Feather Tuft (Iconic 2-lobed heart/sprout shape) */}
+          {/* Budding Small 2-Bump Red Comb on Head */}
           <path
-            d="M 94 50 C 90 32 99 28 100 38 C 102 28 111 32 106 50 Z"
-            fill={chickColor}
+            d="M 90 50 C 86 35 97 32 100 42 C 103 32 114 35 110 50 Z"
+            fill={combColor}
             stroke={strokeColor}
-            strokeWidth="3.5"
+            strokeWidth="3"
             strokeLinejoin="round"
           />
 
-          {/* Outstretched Cute Chubby Wings (Gentle, slower flapping) */}
-          <motion.path
-            d="M 46 112 C 22 102 20 126 38 136 C 44 138 48 132 46 112 Z"
-            fill={chickColor}
-            stroke={strokeColor}
-            strokeWidth="3.5"
-            animate={{
-              rotate: isDarkSleep
-                ? 0
-                : isLowHealth
-                ? [12, 16, 12] // Drooped sad wings
-                : [-6, 8, -6] // Slower relaxed flapping
-            }}
-            transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
-            style={{ originX: '46px', originY: '120px' }}
-          />
-          <motion.path
-            d="M 154 112 C 178 102 180 126 162 136 C 156 138 152 132 154 112 Z"
-            fill={chickColor}
-            stroke={strokeColor}
-            strokeWidth="3.5"
-            animate={{
-              rotate: isDarkSleep
-                ? 0
-                : isLowHealth
-                ? [-12, -16, -12] // Drooped sad wings
-                : [6, -8, 6] // Slower relaxed flapping
-            }}
-            transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
-            style={{ originX: '154px', originY: '120px' }}
-          />
-
-          {/* Soft Golden Spots on lower chest */}
+          {/* Cream Baby Chest Bib */}
           {!isLcd && (
-            <g id="chick-chest-spots" opacity={0.6}>
-              <circle cx="88" cy="136" r="4.5" fill={chickShadow} />
-              <circle cx="108" cy="136" r="5" fill={chickShadow} />
-            </g>
+            <ellipse cx="100" cy="138" rx="28" ry="18" fill={chestCream} opacity={0.85} />
           )}
 
-          {/* 2. CHICK FACE EXPRESSION */}
+          {/* Longer Articulated Feathered Wings */}
+          <motion.path
+            d="M 46 106 C 18 98 16 128 38 138 C 44 140 48 130 46 106 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{ rotate: isDarkSleep ? 0 : [-8, 10, -8] }}
+            transition={{ duration: 1.5, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+            style={{ originX: '46px', originY: '116px' }}
+          />
+          <motion.path
+            d="M 154 106 C 182 98 184 128 162 138 C 156 140 152 130 154 106 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{ rotate: isDarkSleep ? 0 : [8, -10, 8] }}
+            transition={{ duration: 1.5, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+            style={{ originX: '154px', originY: '116px' }}
+          />
+
+          {renderPetFace(lookX)}
+        </motion.g>
+      );
+    }
+
+    // DAY 5: Cute Small Baby Chick tucked snugly inside bottom eggshell
+    return (
+      <motion.g
+        id="chick-day5-baby"
+        animate={bodyAnimation}
+        transition={{ duration: bodyDuration, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+        style={{ originX: '100px', originY: '170px' }}
+      >
+        <g id="chick-character">
+          <path
+            d="M 100 54 C 138 54 154 88 154 126 C 154 144 142 158 100 158 C 58 158 46 144 46 126 C 46 88 62 54 100 54 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="4"
+          />
+
+          {/* Tiny 2-feather baby sprout */}
+          <path
+            d="M 94 56 C 90 40 99 36 100 46 C 102 36 111 40 106 56 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.2"
+            strokeLinejoin="round"
+          />
+
+          {/* Stubby Baby Wings */}
+          <motion.path
+            d="M 48 114 C 28 106 26 128 42 136 C 48 138 50 130 48 114 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{
+              rotate: isDarkSleep ? 0 : isLowHealth ? [12, 16, 12] : [-6, 8, -6]
+            }}
+            transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+            style={{ originX: '48px', originY: '120px' }}
+          />
+          <motion.path
+            d="M 152 114 C 172 106 174 128 158 136 C 152 138 150 130 152 114 Z"
+            fill={chickColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            animate={{
+              rotate: isDarkSleep ? 0 : isLowHealth ? [-12, -16, -12] : [6, -8, 6]
+            }}
+            transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+            style={{ originX: '152px', originY: '120px' }}
+          />
+
           {renderPetFace(lookX)}
         </g>
 
-        {/* 3. CRACKED BOTTOM EGGSHELL */}
+        {/* Deep Intact Cracked Bottom Eggshell */}
         <g id="bottom-eggshell">
           <path
-            d="M 38 132 L 62 118 L 84 136 L 100 114 L 122 138 L 140 120 L 162 132 C 162 168 138 184 100 184 C 62 184 38 168 38 132 Z"
+            d="M 38 130 L 62 116 L 84 134 L 100 112 L 122 136 L 140 118 L 162 130 C 162 168 138 184 100 184 C 62 184 38 168 38 130 Z"
             fill={eggColor}
             stroke={strokeColor}
             strokeWidth="4.5"
             strokeLinejoin="round"
           />
-
           {!isLcd && (
             <path
-              d="M 48 152 C 60 172 78 180 100 180 C 122 180 140 172 152 152 C 140 168 122 174 100 174 C 78 174 60 168 48 152 Z"
+              d="M 48 150 C 60 172 78 180 100 180 C 122 180 140 172 152 150 C 140 168 122 174 100 174 C 78 174 60 168 48 150 Z"
               fill={eggShadow}
             />
           )}
@@ -783,13 +917,12 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
     );
   };
 
-  // --- STAGE 6: ADULT CHICK (Fully grown cute chick standing happily) ---
+  // --- STAGE 6 (Day 7+): MAJESTIC ADULT CHICKEN / ROOSTER (Comb, Wattle, Layered Wings & Plumed Tail) ---
   const renderAdultChick = () => {
     const isEating = activeScreen === 'animating_eating';
     const isPlaying = activeScreen === 'game';
     const lookX = isPlaying ? (petDirection === 'left' ? -6 : 6) : 0;
 
-    // If sleeping or lights are off, completely freeze movement
     const bodyAnimation = isDarkSleep
       ? { y: 0, rotate: 0 }
       : isEating
@@ -802,77 +935,124 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
 
     return (
       <motion.g
+        id="chick-day7-adult"
         animate={bodyAnimation}
         transition={{ duration: bodyDuration, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
         style={{ originX: '100px', originY: '170px' }}
       >
-        {/* Cute Orange Feet */}
-        <path d="M 82 158 L 82 178 M 72 178 L 92 178" stroke={beakColor} strokeWidth="4.5" strokeLinecap="round" />
-        <path d="M 118 158 L 118 178 M 108 178 L 128 178" stroke={beakColor} strokeWidth="4.5" strokeLinecap="round" />
+        {/* Grand Multi-Feather Sweeping Tail Plume (Left/Back) */}
+        <g id="adult-tail-plume">
+          <path
+            d="M 46 122 C 16 94 12 118 28 132 C 12 128 14 146 34 148 C 22 152 28 164 48 156 Z"
+            fill={chickShadow}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          {!isLcd && (
+            <path
+              d="M 24 114 C 30 120 38 126 44 132"
+              fill="none"
+              stroke={combColor}
+              strokeWidth="3"
+              strokeLinecap="round"
+              opacity={0.75}
+            />
+          )}
+        </g>
 
-        {/* Cute Tail Feather */}
+        {/* Sturdy Three-Toed Orange Chicken Legs & Claws */}
+        <g id="adult-chicken-legs">
+          <path d="M 80 156 L 80 179 M 80 179 L 68 182 M 80 179 L 80 184 M 80 179 L 92 182" stroke={beakColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M 120 156 L 120 179 M 120 179 L 108 182 M 120 179 L 120 184 M 120 179 L 132 182" stroke={beakColor} strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+
+        {/* Full Broad Adult Chicken Body */}
         <path
-          d="M 46 128 C 28 120 28 142 42 148 C 32 150 36 162 52 156 Z"
+          d="M 100 44 C 148 44 166 84 166 130 C 166 164 140 168 100 168 C 60 168 34 164 34 130 C 34 84 52 44 100 44 Z"
           fill={chickColor}
           stroke={strokeColor}
-          strokeWidth="3.5"
+          strokeWidth="4.2"
         />
 
-        {/* Chubby Round Body */}
-        <path
-          d="M 100 48 C 146 48 162 84 162 130 C 162 164 138 168 100 168 C 62 168 38 164 38 130 C 38 84 54 48 100 48 Z"
-          fill={chickColor}
-          stroke={strokeColor}
-          strokeWidth="4"
-        />
+        {/* Prominent 3-Lobed Crimson Red Rooster Comb (Cresta) */}
+        <g id="adult-crimson-comb">
+          <path
+            d="M 78 52 C 72 30 88 26 92 38 C 94 20 110 20 110 36 C 116 24 130 30 122 52 Z"
+            fill={combColor}
+            stroke={strokeColor}
+            strokeWidth="3.5"
+            strokeLinejoin="round"
+          />
+          {!isLcd && (
+            <path d="M 84 40 C 90 34 98 34 102 38" fill="none" stroke={combHighlight} strokeWidth="2.5" strokeLinecap="round" />
+          )}
+        </g>
 
-        {/* Head Feather Tuft */}
-        <path
-          d="M 94 50 C 90 30 99 26 100 36 C 102 26 111 30 106 50 Z"
-          fill={chickColor}
-          stroke={strokeColor}
-          strokeWidth="3.5"
-          strokeLinejoin="round"
-        />
-
-        {/* Chubby Flapping Wings (Slower and gentle) */}
-        <motion.path
-          d="M 44 112 C 18 100 16 128 36 138 C 42 140 46 132 44 112 Z"
-          fill={chickColor}
-          stroke={strokeColor}
-          strokeWidth="3.5"
-          animate={{
-            rotate: isDarkSleep
-              ? 0
-              : isLowHealth
-              ? [14, 18, 14]
-              : [-8, 10, -8]
-          }}
-          transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
-          style={{ originX: '44px', originY: '118px' }}
-        />
-        <motion.path
-          d="M 156 112 C 182 100 184 128 164 138 C 158 140 154 132 156 112 Z"
-          fill={chickColor}
-          stroke={strokeColor}
-          strokeWidth="3.5"
-          animate={{
-            rotate: isDarkSleep
-              ? 0
-              : isLowHealth
-              ? [-14, -18, -14]
-              : [8, -10, 8]
-          }}
-          transition={{ duration: isDarkSleep ? 0 : 1.8, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
-          style={{ originX: '156px', originY: '118px' }}
-        />
-
-        {/* Soft belly spots */}
+        {/* Broad Cream Chest Plume / Bib */}
         {!isLcd && (
-          <g opacity={0.6}>
-            <circle cx="86" cy="142" r="5" fill={chickShadow} />
-            <circle cx="112" cy="142" r="5.5" fill={chickShadow} />
-          </g>
+          <path
+            d="M 64 128 C 64 158 84 165 100 165 C 116 165 136 158 136 128 C 122 134 112 126 100 132 C 88 126 78 134 64 128 Z"
+            fill={chestCream}
+            opacity={0.9}
+          />
+        )}
+
+        {/* Sculpted Multi-Feather Layered Wings anchored cleanly at shoulder joints */}
+        <g transform="translate(40, 114)">
+          <motion.g
+            animate={{
+              rotate: isDarkSleep ? 0 : isLowHealth ? [14, 18, 14] : [-8, 10, -8]
+            }}
+            transition={{ duration: isDarkSleep ? 0 : 1.7, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+          >
+            <path
+              d="M 2 -10 C -28 -20 -32 16 -12 28 C -4 32 4 26 4 14 Z"
+              fill={chickShadow}
+              stroke={strokeColor}
+              strokeWidth="3.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M -18 10 L -4 14 M -16 20 L -2 21"
+              stroke={strokeColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </motion.g>
+        </g>
+        <g transform="translate(160, 114)">
+          <motion.g
+            animate={{
+              rotate: isDarkSleep ? 0 : isLowHealth ? [-14, -18, -14] : [8, -10, 8]
+            }}
+            transition={{ duration: isDarkSleep ? 0 : 1.7, repeat: isDarkSleep ? 0 : Infinity, ease: 'easeInOut' }}
+          >
+            <path
+              d="M -2 -10 C 28 -20 32 16 12 28 C 4 32 -4 26 -4 14 Z"
+              fill={chickShadow}
+              stroke={strokeColor}
+              strokeWidth="3.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M 18 10 L 4 14 M 16 20 L 2 21"
+              stroke={strokeColor}
+              strokeWidth="2.2"
+              strokeLinecap="round"
+            />
+          </motion.g>
+        </g>
+
+        {/* Cute Red Wattle (Barba) hanging under beak */}
+        {!isDarkSleep && (
+          <path
+            d="M 94 114 C 90 124 96 129 100 124 C 104 129 110 124 106 114 Z"
+            fill={combColor}
+            stroke={strokeColor}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
         )}
 
         {/* Face Elements */}
@@ -885,32 +1065,47 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
   const renderPoopPiles = () => {
     if (poopCount <= 0) return null;
     const positions = [
-      { x: 156, y: 154 },
-      { x: 172, y: 140 },
-      { x: 142, y: 160 },
-      { x: 168, y: 162 }
+      { x: 158, y: 152, rot: -6 },
+      { x: 18, y: 148, rot: 7 },
+      { x: 158, y: 26, rot: 8 },
+      { x: 18, y: 28, rot: -8 }
     ];
 
     return (
       <g id="poop-layer">
         {positions.slice(0, poopCount).map((pos, idx) => (
-          <motion.g
+          <g
             key={idx}
-            animate={{ scale: [1, 1.08, 1] }}
-            transition={{ duration: 0.8, repeat: Infinity, delay: idx * 0.2 }}
+            data-poop-pile={idx}
             transform={`translate(${pos.x}, ${pos.y})`}
           >
-            <path
-              d="M 10 0 C 14 0 16 6 12 8 C 18 8 20 16 14 18 C 22 18 22 26 12 26 C 2 26 2 18 8 18 C 2 16 4 8 10 8 C 6 6 6 0 10 0 Z"
-              fill={poopColor}
-              stroke={strokeColor}
-              strokeWidth="2"
-            />
-            <circle cx="9" cy="18" r="1.5" fill={isLcd ? '#9bbc0f' : '#ffffff'} />
-            <circle cx="13" cy="18" r="1.5" fill={isLcd ? '#9bbc0f' : '#ffffff'} />
-            <circle cx="9.5" cy="18" r="0.8" fill={darkDetail} />
-            <circle cx="13.5" cy="18" r="0.8" fill={darkDetail} />
-          </motion.g>
+            <motion.g
+              animate={{ scale: [1, 1.08, 1], y: [0, -1.5, 0] }}
+              transition={{ duration: 0.9, repeat: Infinity, delay: idx * 0.2 }}
+            >
+              <g transform={`rotate(${pos.rot}, 11, 13)`}>
+                {/* Subtle stink waves */}
+                <path
+                  d="M 7 -5 Q 5 -8 7 -11 M 14 -6 Q 16 -9 14 -12"
+                  fill="none"
+                  stroke={strokeColor}
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  opacity={0.55}
+                />
+                <path
+                  d="M 10 0 C 14 0 16 6 12 8 C 18 8 20 16 14 18 C 22 18 22 26 12 26 C 2 26 2 18 8 18 C 2 16 4 8 10 8 C 6 6 6 0 10 0 Z"
+                  fill={poopColor}
+                  stroke={strokeColor}
+                  strokeWidth="2"
+                />
+                <circle cx="9" cy="18" r="1.5" fill={isLcd ? '#9bbc0f' : '#ffffff'} />
+                <circle cx="13" cy="18" r="1.5" fill={isLcd ? '#9bbc0f' : '#ffffff'} />
+                <circle cx="9.5" cy="18" r="0.8" fill={darkDetail} />
+                <circle cx="13.5" cy="18" r="0.8" fill={darkDetail} />
+              </g>
+            </motion.g>
+          </g>
         ))}
       </g>
     );
@@ -919,67 +1114,61 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
   const renderSicknessSkull = () => {
     if (!isSick) return null;
     return (
-      <motion.g
-        animate={{ y: [-4, 4, -4], rotate: [-5, 5, -5] }}
-        transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
-        transform="translate(24, 75)"
-      >
-        <circle cx="16" cy="16" r="14" fill={isLcd ? '#1b3b22' : '#f87171'} stroke={strokeColor} strokeWidth="2.5" />
-        <rect x="10" y="24" width="12" height="7" rx="2" fill={isLcd ? '#1b3b22' : '#f87171'} stroke={strokeColor} strokeWidth="2" />
-        <circle cx="11" cy="15" r="3.5" fill={isLcd ? '#9bbc0f' : '#0f172a'} />
-        <circle cx="21" cy="15" r="3.5" fill={isLcd ? '#9bbc0f' : '#0f172a'} />
-        <line x1="14" y1="25" x2="14" y2="30" stroke={darkDetail} strokeWidth="1.5" />
-        <line x1="18" y1="25" x2="18" y2="30" stroke={darkDetail} strokeWidth="1.5" />
-      </motion.g>
+      <g transform="translate(20, 78)">
+        <motion.g
+          animate={{ y: [-4, 4, -4], rotate: [-5, 5, -5] }}
+          transition={{ duration: 1.2, repeat: Infinity, ease: 'easeInOut' }}
+        >
+          <circle cx="16" cy="16" r="14" fill={isLcd ? '#1b3b22' : '#f87171'} stroke={strokeColor} strokeWidth="2.5" />
+          <rect x="10" y="24" width="12" height="7" rx="2" fill={isLcd ? '#1b3b22' : '#f87171'} stroke={strokeColor} strokeWidth="2" />
+          <circle cx="11" cy="15" r="3.5" fill={isLcd ? '#9bbc0f' : '#0f172a'} />
+          <circle cx="21" cy="15" r="3.5" fill={isLcd ? '#9bbc0f' : '#0f172a'} />
+          <line x1="14" y1="25" x2="14" y2="30" stroke={darkDetail} strokeWidth="1.5" />
+          <line x1="18" y1="25" x2="18" y2="30" stroke={darkDetail} strokeWidth="1.5" />
+        </motion.g>
+      </g>
     );
   };
 
   const renderEatingAnimation = () => {
     if (activeScreen !== 'animating_eating') return null;
     return (
-      <motion.g
-        animate={{ x: [10, -5, 10], opacity: [1, 0.7, 1] }}
-        transition={{ duration: 0.4, repeat: 3 }}
-        transform="translate(135, 95)"
-      >
-        {foodType === 'meal' ? (
-          <g>
-            <path d="M 0 15 Q 15 30 30 15 Z" fill={isLcd ? '#1b3b22' : '#e2e8f0'} stroke={strokeColor} strokeWidth="2" />
-            <path d="M 2 15 Q 15 2 28 15 Z" fill={isLcd ? '#73986a' : '#ffffff'} stroke={strokeColor} strokeWidth="1.5" />
-            <text x="15" y="16" fontSize="9" fontWeight="bold" textAnchor="middle" fill={darkDetail}>
-              🍚
-            </text>
-          </g>
-        ) : (
-          <g>
-            <polygon points="0,20 25,20 30,5 5,5" fill={isLcd ? '#1b3b22' : '#f472b6'} stroke={strokeColor} strokeWidth="2" />
-            <circle cx="15" cy="5" r="4" fill={isLcd ? '#73986a' : '#ef4444'} />
-            <text x="15" y="18" fontSize="9" fontWeight="bold" textAnchor="middle" fill={darkDetail}>
-              🍰
-            </text>
-          </g>
-        )}
-      </motion.g>
+      <g transform="translate(135, 95)">
+        <motion.g
+          animate={{ x: [10, -5, 10], opacity: [1, 0.7, 1] }}
+          transition={{ duration: 0.4, repeat: 3 }}
+        >
+          {foodType === 'meal' ? (
+            <g>
+              <path d="M 0 15 Q 15 30 30 15 Z" fill={isLcd ? '#1b3b22' : '#e2e8f0'} stroke={strokeColor} strokeWidth="2" />
+              <path d="M 2 15 Q 15 2 28 15 Z" fill={isLcd ? '#73986a' : '#ffffff'} stroke={strokeColor} strokeWidth="1.5" />
+              <text x="15" y="16" fontSize="9" fontWeight="bold" textAnchor="middle" fill={darkDetail}>
+                🍚
+              </text>
+            </g>
+          ) : (
+            <g>
+              <polygon points="0,20 25,20 30,5 5,5" fill={isLcd ? '#1b3b22' : '#f472b6'} stroke={strokeColor} strokeWidth="2" />
+              <circle cx="15" cy="5" r="4" fill={isLcd ? '#73986a' : '#ef4444'} />
+              <text x="15" y="18" fontSize="9" fontWeight="bold" textAnchor="middle" fill={darkDetail}>
+                🍰
+              </text>
+            </g>
+          )}
+        </motion.g>
+      </g>
     );
   };
 
   const renderBathAnimation = () => {
     if (activeScreen !== 'animating_bath') return null;
     return (
-      <motion.g
-        initial={{ x: 210 }}
-        animate={{ x: -60 }}
-        transition={{ duration: 1.5, ease: 'linear' }}
-        transform="translate(0, 110)"
-      >
-        <ellipse cx="30" cy="35" rx="35" ry="12" fill={isLcd ? '#73986a' : '#38bdf8'} opacity={0.7} />
-        <circle cx="30" cy="22" r="14" fill={isLcd ? '#1b3b22' : '#facc15'} stroke={strokeColor} strokeWidth="2" />
-        <circle cx="40" cy="14" r="9" fill={isLcd ? '#1b3b22' : '#facc15'} stroke={strokeColor} strokeWidth="2" />
-        <polygon points="48,14 58,16 48,20" fill={beakColor} stroke={strokeColor} strokeWidth="1.5" />
-        <circle cx="43" cy="12" r="1.8" fill={darkDetail} />
-        <circle cx="10" cy="15" r="4" fill={isLcd ? '#73986a' : '#bae6fd'} />
-        <circle cx="2" cy="25" r="3" fill={isLcd ? '#73986a' : '#bae6fd'} />
-      </motion.g>
+      <BathDuckSweep
+        isLcd={isLcd}
+        isPixel={isPixel}
+        strokeColor={strokeColor}
+        darkDetail={darkDetail}
+      />
     );
   };
 
@@ -1017,14 +1206,15 @@ export const EggPetRenderer: React.FC<EggPetRendererProps> = ({
 
   return (
     <div
-      className="relative flex items-center justify-center select-none cursor-pointer transition-transform active:scale-95"
+      className="relative w-full h-full flex items-center justify-center select-none cursor-pointer transition-transform active:scale-95"
       onClick={onPetClick}
       title="Tamagotchi Pet LCD"
       style={{ transform: `scale(${scale})` }}
     >
       <svg
         viewBox="0 0 200 200"
-        className={`w-56 h-56 sm:w-64 sm:h-64 md:w-72 md:h-72 max-w-full max-h-full ${isPixel ? 'rendering-pixelated' : ''}`}
+        preserveAspectRatio="xMidYMid meet"
+        className={`w-[210px] h-[210px] sm:w-[244px] sm:h-[244px] md:w-[260px] md:h-[260px] max-w-full max-h-full ${isPixel ? 'rendering-pixelated' : ''}`}
         style={{
           imageRendering: isPixel ? 'pixelated' : 'auto'
         }}

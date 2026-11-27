@@ -164,9 +164,18 @@ export function getStageConfig(stage: EvolutionStage, species?: PetSpecies): Sta
   return dictionary[stage] || dictionary[EvolutionStage.BABY_CHICK];
 }
 
-export function getTodayDateString(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+export function getTodayDateString(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function getSimulatedDate(
+  state: Pick<TamagotchiState, 'birthTimestamp' | 'elapsedSeconds'>
+): Date {
+  const origin =
+    typeof state.birthTimestamp === 'number' && state.birthTimestamp > 0
+      ? state.birthTimestamp
+      : Date.now();
+  return new Date(origin + Math.max(0, state.elapsedSeconds || 0) * 1000);
 }
 
 export function generateDailyQuests(): DailyQuest[] {
@@ -366,7 +375,7 @@ export function generateInitialAchievements(): Achievement[] {
 }
 
 const INITIAL_ZUMBA_STATE: ZumbaSessionState = {
-  dailyTargetMinutes: 15,
+  dailyTargetMinutes: 20,
   todayMinutesCompleted: 0,
   currentStreakDays: 1,
   lastZumbaDate: getTodayDateString(),
@@ -375,6 +384,8 @@ const INITIAL_ZUMBA_STATE: ZumbaSessionState = {
 };
 
 export const INITIAL_TAMAGOTCHI_STATE: TamagotchiState = {
+  id: 'pet_initial_g1',
+  species: 'chick',
   stage: EvolutionStage.EGG_INCUBATING,
   name: 'Piolín',
   ageDays: 1,
@@ -567,19 +578,22 @@ export function loadSavedState(): TamagotchiState {
 
           // If health reached 0 due to 24h absence or severe neglect, mark as dead
           if (newHp <= 0) {
+            const stageBeforeDeath = state.stage;
             state.isDead = true;
             state.healthPercent = 0;
             state.stage = EvolutionStage.DEAD;
             state.deathReason = state.hungryHearts === 0 ? 'hunger' : 'quest_neglect';
             state.deathTime = now;
             state.needsAttention = false;
+            state.zumbaTimerRemainingSeconds = 0;
 
-            // Auto record death in Graveyard
+            // Auto record death in Graveyard using the stage reached before death
             addGraveyardRecord({
               name: state.name,
+              species: state.species,
               generation: state.generation,
-              stageReached: state.stage,
-              stageName: STAGES_CONFIG[state.stage]?.name || 'Mascota',
+              stageReached: stageBeforeDeath,
+              stageName: getStageConfig(stageBeforeDeath, state.species)?.name || 'Mascota',
               ageDays: state.ageDays,
               totalTimeAliveSeconds: state.elapsedSeconds,
               deathReason: state.deathReason,
@@ -762,8 +776,10 @@ export function savePetSlots(pets: TamagotchiState[]) {
 export function updatePetInSlots(pet: TamagotchiState) {
   try {
     const slots = loadPetSlots();
-    const existingIndex = slots.findIndex(
-      p => (pet.id && p.id === pet.id) || (p.species === pet.species && p.generation === pet.generation)
+    const existingIndex = slots.findIndex((p) =>
+      pet.id && p.id
+        ? p.id === pet.id
+        : p.species === pet.species && p.generation === pet.generation
     );
     if (existingIndex >= 0) {
       slots[existingIndex] = { ...pet, lastSavedTimestamp: Date.now() };
@@ -773,5 +789,25 @@ export function updatePetInSlots(pet: TamagotchiState) {
     savePetSlots(slots);
   } catch (e) {
     console.error('Failed to update pet in slots', e);
+  }
+}
+
+export function removePetSlot(petIdOrGeneration: { id?: string; generation: number; species?: PetSpecies }) {
+  try {
+    const slots = loadPetSlots();
+    const filtered = slots.filter((p) => {
+      if (petIdOrGeneration.id && p.id) {
+        return p.id !== petIdOrGeneration.id;
+      }
+      return !(
+        p.generation === petIdOrGeneration.generation &&
+        (p.species || 'chick') === (petIdOrGeneration.species || 'chick')
+      );
+    });
+    savePetSlots(filtered);
+    return filtered;
+  } catch (e) {
+    console.error('Failed to remove pet slot', e);
+    return loadPetSlots();
   }
 }

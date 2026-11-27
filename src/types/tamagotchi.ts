@@ -113,6 +113,7 @@ export interface TamagotchiState {
   poopCount: number;       // 0 to 4 piles of poop on screen
   isSick: boolean;
   sickDosesNeeded: number; // 1 or 2
+  immunityUntilElapsedSeconds?: number; // Hygiene quest 6h disease immunity
   
   // Sleep & Lights (Can sleep and wake up anytime user desires)
   isSleeping: boolean;
@@ -169,6 +170,7 @@ export type MiniGameType = 'sparks_catcher' | 'left_right' | 'rhythm_dance';
 
 export type DeviceTheme = 'neon-yellow' | 'cyber-purple' | 'retro-teal' | 'coral-pink' | 'midnight-black' | 'vintage-white';
 export type DisplayMode = 'lcd-green' | 'pixel-retro' | 'hd';
+export type AppTab = 'pet' | 'wellness' | 'progress' | 'more';
 
 export type ActiveScreen = 
   | 'main'

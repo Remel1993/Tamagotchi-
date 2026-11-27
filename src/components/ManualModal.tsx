@@ -1,20 +1,8 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import {
-  X,
-  BookOpen,
-  Heart,
-  Flame,
-  Gamepad2,
-  Clock,
-  HelpCircle,
-  Sparkles,
-  ArrowRight,
-  ShieldAlert,
-  Sun,
-  Moon
-} from 'lucide-react';
+import { Gamepad2, ShieldAlert, Flame } from 'lucide-react';
 import { soundManager } from '../services/soundEffects';
+import { haptics } from '../services/haptics';
+import { BottomSheet } from './BottomSheet';
 
 interface ManualModalProps {
   isOpen: boolean;
@@ -27,72 +15,63 @@ export const ManualModal: React.FC<ManualModalProps> = ({ isOpen, onClose }) => 
   if (!isOpen) return null;
 
   const tabs = [
-    { id: 'basics', label: '📖 Introducción', icon: '🐣' },
-    { id: 'buttons', label: '🔘 Botones & Iconos', icon: '🎮' },
-    { id: 'health', label: '❤️ Barra de Salud', icon: '⏱️' },
-    { id: 'game', label: '🎮 3 Minijuegos', icon: '🎯' },
-    { id: 'cycle', label: '⏳ Ciclo de 7 Días', icon: '📅' },
-    { id: 'zumba', label: '💃 Zumba & Retos', icon: '✨' }
+    { id: 'basics', label: 'Introducción', icon: '🐣' },
+    { id: 'buttons', label: 'Botones', icon: '🎮' },
+    { id: 'health', label: 'Salud 24h', icon: '❤️' },
+    { id: 'game', label: 'Minijuegos', icon: '🎯' },
+    { id: 'cycle', label: '7 Días', icon: '📅' },
+    { id: 'zumba', label: 'Zumba', icon: '💃' }
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 15 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 15 }}
-        className="relative w-full max-w-2xl bg-slate-900 border-2 border-slate-700 rounded-3xl p-4 sm:p-6 shadow-2xl text-slate-100 overflow-hidden max-h-[90vh] flex flex-col"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-3 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-lg shadow-md shadow-cyan-500/20">
-              📖
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-cyan-300 font-mono flex items-center gap-2">
-                MANUAL DEL CUIDADOR
-              </h2>
-              <p className="text-[11px] text-slate-400">
-                Guía completa e instrucciones del Tamagotchi 7 Días
-              </p>
-            </div>
-          </div>
-
+    <BottomSheet
+      title="Manual del Cuidador"
+      subtitle="Guía completa del Tamagotchi 7 Días"
+      icon={<span>📖</span>}
+      onClose={onClose}
+      accentBorderClass="border-cyan-500/40"
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-slate-400 font-mono">Tamagotchi 7 Días · Offline PWA</span>
           <button
+            type="button"
             onClick={() => {
+              haptics.confirm();
               soundManager.playCancel();
               onClose();
             }}
-            className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="min-h-[44px] bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-bold text-xs px-5 py-2 rounded-2xl cursor-pointer transition-colors active:scale-95"
           >
-            <X className="w-5 h-5" />
+            Entendido
           </button>
         </div>
+      }
+    >
+      {/* Tab Selection */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-3 mb-3 border-b border-slate-800/80 scrollbar-none">
+        {tabs.map((tab) => (
+          <button
+            type="button"
+            key={tab.id}
+            onClick={() => {
+              haptics.tap();
+              soundManager.playBeep(1100, 0.02);
+              setActiveTab(tab.id as typeof activeTab);
+            }}
+            className={`min-h-[40px] px-3 py-1.5 rounded-2xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+              activeTab === tab.id
+                ? 'bg-cyan-400 text-slate-950'
+                : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
+            }`}
+          >
+            <span>{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
 
-        {/* Tab Selection */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 border-b border-slate-800/80 shrink-0 scrollbar-none">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => {
-                soundManager.playBeep(1100, 0.02);
-                setActiveTab(tab.id as any);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
-                activeTab === tab.id
-                  ? 'bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-500/20 scale-102'
-                  : 'bg-slate-800/80 text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`}
-            >
-              <span>{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto pr-1 space-y-3.5 text-xs text-slate-300">
+      {/* Content Body */}
+      <div className="space-y-3.5 text-xs text-slate-300">
           {/* BASICS */}
           {activeTab === 'basics' && (
             <div className="space-y-3">
@@ -123,7 +102,7 @@ export const ManualModal: React.FC<ManualModalProps> = ({ isOpen, onClose }) => 
                     <span>💃</span> El Secreto: Bailar Zumba
                   </span>
                   <p className="text-[11px] text-slate-300">
-                    Un toque a <strong>Bailar Zumba</strong> otorga +25% de salud vital y acelera 2 horas su crecimiento.
+                    Una sesión diaria de <strong>20 min de Zumba</strong> otorga +35% de salud vital y acelera +1 Día (+24h) su crecimiento.
                   </p>
                 </div>
               </div>
@@ -224,9 +203,9 @@ export const ManualModal: React.FC<ManualModalProps> = ({ isOpen, onClose }) => 
               <div className="p-3 rounded-xl bg-slate-800/40 border border-slate-700 space-y-1 text-[11px]">
                 <strong className="text-amber-300 block">¿Cómo recuperar la salud al 100%?</strong>
                 <ul className="list-disc pl-4 space-y-1 text-slate-300">
-                  <li>Pulsar <strong>Bailar Zumba (+15 min)</strong>: Recupera inmediatamente <strong>+25% de salud</strong>.</li>
-                  <li>Ganar el <strong>Minijuego de Calor</strong>: Otorga <strong>+15% de salud</strong>.</li>
-                  <li>Completar los <strong>Retos Diarios</strong> y alimentar / limpiar a la mascota.</li>
+                  <li>Completar <strong>Zumba Fitness (20 min)</strong>: Recupera <strong>+35% de salud</strong> y suma +24h.</li>
+                  <li>Ganar un <strong>Minijuego</strong>: Otorga <strong>+15% de salud</strong> y +30 min.</li>
+                  <li>Registrar tus <strong>hábitos saludables</strong> (agua, pastillas, sueño) y cuidar a la mascota.</li>
                 </ul>
               </div>
             </div>
@@ -359,7 +338,7 @@ export const ManualModal: React.FC<ManualModalProps> = ({ isOpen, onClose }) => 
                   <span>Sinergia Fitness: Baila Zumba con tu Mascota</span>
                 </div>
                 <p className="leading-relaxed">
-                  Al completar tu sesión de 15 minutos de baile Zumba, tu mascota recibe energía física y la súper recompensa:
+                  Al completar tu sesión de 20 minutos de baile Zumba, tu mascota recibe energía física y la súper recompensa:
                 </p>
                 <ul className="list-disc pl-4 space-y-1.5 text-xs text-slate-200">
                   <li><strong>+1 Día Entero (+24 Horas) de Crecimiento Acelerado</strong>.</li>
@@ -375,29 +354,12 @@ export const ManualModal: React.FC<ManualModalProps> = ({ isOpen, onClose }) => 
                   <span>Emociones, Mimos y Frases por Etapas</span>
                 </div>
                 <p className="leading-relaxed text-[11px] text-slate-300">
-                  Tu pollito tiene emociones en tiempo real (Radiante, Contento, Con Hambre, Triste, Friolento, Somnoliento, etc.). Al hacerle <strong>mimos</strong> (tocándolo o pulsando botón [C]), emitirá adorables gorjeos y dirá frases tiernas según su etapa de crecimiento.
+                  Tu mascota tiene emociones en tiempo real. Al hacerle <strong>mimos</strong> (tocándola o pulsando [C]), emitirá gorjeos y dirá frases tiernas según su etapa.
                 </p>
               </div>
             </div>
           )}
-        </div>
-
-        {/* Footer */}
-        <div className="pt-3 mt-3 border-t border-slate-800 flex items-center justify-between shrink-0">
-          <span className="text-[10px] text-slate-500 font-mono">
-            Tamagotchi 7 Días • v3.5
-          </span>
-          <button
-            onClick={() => {
-              soundManager.playCancel();
-              onClose();
-            }}
-            className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs px-4 py-2 rounded-xl cursor-pointer transition-colors shadow-md active:scale-95"
-          >
-            Entendido, ¡Volver a Cuidar!
-          </button>
-        </div>
-      </motion.div>
-    </div>
+      </div>
+    </BottomSheet>
   );
 };

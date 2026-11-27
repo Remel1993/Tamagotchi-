@@ -12,9 +12,11 @@ import {
   Heart,
   Zap,
   Info,
-  BookOpen
+  BookOpen,
+  Home
 } from 'lucide-react';
 import { EggPetRenderer } from './EggPetRenderer';
+import { BathDuckIcon } from './BathDuckSprite';
 import { ManualModal } from './ManualModal';
 import {
   EvolutionStage,
@@ -26,6 +28,7 @@ import {
 } from '../types/tamagotchi';
 import { STAGES_CONFIG, getStageConfig } from '../services/storage';
 import { soundManager } from '../services/soundEffects';
+import { haptics } from '../services/haptics';
 import {
   getPettingPhrase,
   getRandomStagePhrase,
@@ -52,6 +55,7 @@ interface TamagotchiDeviceProps {
   onMiniGameComplete: (won: boolean) => void;
   onResetNewEgg: () => void;
   onPet: () => void;
+  onExitToMenu?: () => void;
   hasMultiplePets?: boolean;
 }
 
@@ -70,6 +74,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   onMiniGameComplete,
   onResetNewEgg,
   onPet,
+  onExitToMenu,
   hasMultiplePets = false
 }) => {
   // Navigation & Subscreen states
@@ -202,6 +207,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   const handleColumnTap = (lane: 0 | 1 | 2) => {
     if (sparkPhase !== 'playing') return;
+    haptics.tap();
     soundManager.playBeep(1200, 0.02);
     setPlayerLane(lane);
 
@@ -435,16 +441,37 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     { id: 'attention', label: 'Atención', symbol: '🚨', desc: 'Llamada de alerta de la mascota' }
   ];
 
+  const animTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dialogueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Reset transient screens/timers when switching between pets
+  useEffect(() => {
+    if (animTimeoutRef.current) {
+      clearTimeout(animTimeoutRef.current);
+      animTimeoutRef.current = null;
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+    setActiveScreen('main');
+    setSelectedIconIdx(null);
+    setCurrentDialogue(null);
+    setGameIsFinished(false);
+  }, [state.id, state.generation, state.species]);
+
   // Helper trigger animation
   const triggerAnimation = (anim: ActiveScreen, durationMs = 1800, callback?: () => void) => {
+    if (animTimeoutRef.current) {
+      clearTimeout(animTimeoutRef.current);
+    }
     setActiveScreen(anim);
-    setTimeout(() => {
+    animTimeoutRef.current = setTimeout(() => {
+      animTimeoutRef.current = null;
       setActiveScreen('main');
       if (callback) callback();
     }, durationMs);
   };
-
-  const dialogueTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Clean and robust dialogue display with reliable auto-dismiss
   const displayDialogue = (phrase: { text: string; emoji: string } | null, durationMs = 3500) => {
@@ -466,6 +493,12 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
       if (dialogueTimeoutRef.current) {
         clearTimeout(dialogueTimeoutRef.current);
       }
+      if (animTimeoutRef.current) {
+        clearTimeout(animTimeoutRef.current);
+      }
+      if (countdownIntervalRef.current) {
+        clearInterval(countdownIntervalRef.current);
+      }
     };
   }, []);
 
@@ -478,7 +511,6 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   const triggerPettingWithDialogue = () => {
     if (state.stage === EvolutionStage.DEAD) return;
 
-    soundManager.playPetChirp();
     onPet();
     const phrase = getContextualDialogue(state, true);
     displayDialogue(phrase, 3500);
@@ -502,6 +534,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Button A: Move selection / Game controls
   const handleButtonA = () => {
+    haptics.tap();
     soundManager.playBeep(987, 0.03);
 
     if (state.isDead) {
@@ -537,6 +570,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Button B: Confirm action / Action execution
   const handleButtonB = () => {
+    haptics.confirm();
     if (state.isDead) {
       soundManager.playSelect();
       onResetNewEgg();
@@ -680,6 +714,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Button C: Cancel / Pet / Back
   const handleButtonC = () => {
+    haptics.cancel();
     soundManager.playCancel();
 
     if (activeScreen !== 'main') {
@@ -1016,7 +1051,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Render Active Mini-Game Screen
   const renderGameScreen = () => {
-    const isEgg = state.stage < EvolutionStage.BABY_CHICK;
+    const isEgg = state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK;
 
     // --- GAME FINISHED SUMMARY SCREEN ---
     if (gameIsFinished) {
@@ -1066,7 +1101,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     if (activeGameType === 'sparks_catcher') {
       const laneLabels = ['IZQ', 'CENTRO', 'DER'];
       const laneIcons = ['⬅️', '🎯', '➡️'];
-      const sparkSymbol = isEgg ? '🔥' : '🍒';
+      const sparkSymbol = isEgg ? '🔥' : state.species === 'dog' ? '🦴' : '🍒';
       const speedLabels = ['1.0x', '1.3x', '1.6x', '2.2x', '3.2x ⚡'];
 
       return (
@@ -1168,6 +1203,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                           <EggPetRenderer
                             stage={state.stage}
                             species={state.species}
+                            ageDays={state.ageDays}
                             displayMode={displayMode}
                             activeScreen="game"
                             scale={0.42}
@@ -1236,6 +1272,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   <EggPetRenderer
                     stage={state.stage}
                     species={state.species}
+                    ageDays={state.ageDays}
                     displayMode={displayMode}
                     activeScreen="game"
                     scale={0.7}
@@ -1255,6 +1292,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   <EggPetRenderer
                     stage={state.stage}
                     species={state.species}
+                    ageDays={state.ageDays}
                     displayMode={displayMode}
                     activeScreen="game"
                     scale={0.7}
@@ -1281,6 +1319,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   <EggPetRenderer
                     stage={state.stage}
                     species={state.species}
+                    ageDays={state.ageDays}
                     displayMode={displayMode}
                     activeScreen="game"
                     scale={0.75}
@@ -1353,6 +1392,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   <EggPetRenderer
                     stage={state.stage}
                     species={state.species}
+                    ageDays={state.ageDays}
                     displayMode={displayMode}
                     activeScreen="game"
                     scale={0.45}
@@ -1429,22 +1469,25 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center justify-center select-none w-full max-w-[360px] xs:max-w-[400px] sm:max-w-[440px] md:max-w-[460px] mx-auto px-1">
+    <div className="flex flex-col items-center justify-center select-none w-full max-w-[366px] sm:max-w-[430px] mx-auto">
       {/* Top Bar with Themes, Display Mode, Audio, and Manual Button */}
-      <div className="w-full flex items-center justify-between mb-2 px-1 text-xs gap-1.5 flex-wrap">
+      <div className="w-full flex items-center justify-between mb-4 px-0.5 text-xs gap-1.5">
         {/* Theme Shell Selector */}
-        <div className="flex items-center gap-1 bg-slate-900/80 border border-slate-800 rounded-full px-2.5 py-1 shadow-md">
-          <Palette className="w-3 h-3 text-amber-400" />
+        <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 rounded-full px-3 py-1.5 shadow-md">
+          <Palette className="w-3.5 h-3.5 text-amber-400" />
           {(
             ['neon-yellow', 'cyber-purple', 'retro-teal', 'coral-pink', 'midnight-black', 'vintage-white'] as DeviceTheme[]
           ).map((t) => (
             <button
               key={t}
+              type="button"
+              aria-label={`Cambiar carcasa a ${t}`}
               onClick={() => {
+                haptics.tap();
                 soundManager.playBeep(1200, 0.02);
                 onThemeChange(t);
               }}
-              className={`w-3.5 h-3.5 rounded-full transition-transform cursor-pointer ${
+              className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${
                 theme === t ? 'scale-125 ring-2 ring-white' : 'hover:scale-110'
               } ${
                 t === 'neon-yellow'
@@ -1464,33 +1507,56 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
           ))}
         </div>
 
-        {/* Display Mode, Audio, & Manual Modal Trigger */}
-        <div className="flex items-center gap-1">
+        {/* Display Mode, Audio, & Manual / Menu Triggers */}
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {onExitToMenu && (
+            <button
+              type="button"
+              onClick={() => {
+                haptics.tap();
+                soundManager.playCancel();
+                onExitToMenu();
+              }}
+              aria-label="Salir al menú principal"
+              className="min-h-[36px] flex items-center gap-1 bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-200 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-md transition-colors cursor-pointer active:scale-95"
+              title="Salir al Menú Principal"
+            >
+              <Home className="w-3.5 h-3.5 text-amber-300" />
+              <span>Menú</span>
+            </button>
+          )}
+
           {/* Manual Modal Button */}
           <button
+            type="button"
             onClick={() => {
+              haptics.tap();
               soundManager.playSelect();
               setShowManual(true);
             }}
-            className="flex items-center gap-1 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 rounded-full px-2 py-1 text-[10px] font-bold shadow-md transition-colors cursor-pointer active:scale-95"
+            aria-label="Abrir Manual del Cuidador"
+            className="min-h-[36px] flex items-center gap-1 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-300 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-md transition-colors cursor-pointer active:scale-95"
             title="Abrir Manual de Instrucciones e Indicaciones"
           >
-            <BookOpen className="w-3 h-3 text-amber-400" />
+            <BookOpen className="w-3.5 h-3.5 text-amber-400" />
             <span>Manual</span>
           </button>
 
           {/* Screen Display Mode Switcher */}
           <button
+            type="button"
             onClick={() => {
+              haptics.tap();
               const modes: DisplayMode[] = ['lcd-green', 'pixel-retro', 'hd'];
               const nextIdx = (modes.indexOf(displayMode) + 1) % modes.length;
               onDisplayModeChange(modes[nextIdx]);
               soundManager.playSelect();
             }}
-            className="flex items-center gap-1 bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-full px-2 py-1 text-[10px] font-bold shadow-md transition-colors cursor-pointer"
+            aria-label={`Cambiar modo de pantalla (actual: ${displayMode})`}
+            className="min-h-[36px] flex items-center gap-1 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-300 rounded-full px-2.5 py-1 text-[11px] font-bold shadow-md transition-colors cursor-pointer"
             title="Cambiar pantalla (LCD Verde Clásico / Pixel / HD)"
           >
-            <Eye className="w-3 h-3 text-cyan-400" />
+            <Eye className="w-3.5 h-3.5 text-cyan-400" />
             <span className="capitalize">
               {displayMode === 'lcd-green' ? 'LCD' : displayMode === 'pixel-retro' ? 'Pixel' : 'HD'}
             </span>
@@ -1498,19 +1564,22 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
           {/* Audio Toggle */}
           <button
+            type="button"
             onClick={() => {
+              haptics.tap();
               const newSound = !soundEnabled;
               setSoundEnabled(newSound);
               soundManager.setEnabled(newSound);
               if (newSound) soundManager.playBeep(1000, 0.05);
             }}
-            className="p-1 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-300 shadow-md transition-colors cursor-pointer"
+            aria-label={soundEnabled ? 'Silenciar efectos 8-bit' : 'Activar efectos 8-bit'}
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-slate-300 shadow-md transition-colors cursor-pointer"
             title={soundEnabled ? 'Silenciar' : 'Activar audio 8-bit'}
           >
             {soundEnabled ? (
-              <Volume2 className="w-3 h-3 text-amber-400" />
+              <Volume2 className="w-3.5 h-3.5 text-amber-400" />
             ) : (
-              <VolumeX className="w-3 h-3 text-slate-500" />
+              <VolumeX className="w-3.5 h-3.5 text-slate-500" />
             )}
           </button>
         </div>
@@ -1601,48 +1670,54 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
               // Main Normal Pet Living Screen
               <>
                 {/* Top Status Header inside LCD */}
-                <div className="w-full flex items-center justify-between relative z-30 text-[9px] font-bold px-1 py-0.5 border-b border-black/15 bg-black/5 rounded-t-lg shrink-0">
-                  <div className="flex items-center gap-1">
-                    <span className="bg-black/20 px-1.5 py-0.5 rounded font-mono text-[9px]">
+                <div className="w-full flex items-center justify-between gap-1 relative z-30 text-[9px] font-bold px-1 py-1 border-b border-black/15 bg-black/5 rounded-t-lg shrink-0">
+                  <div className="flex items-center gap-1 min-w-0 shrink-0">
+                    <span className="bg-black/15 text-slate-950 px-1.5 py-0.5 rounded font-mono text-[9px] max-w-[68px] truncate">
                       {state.name}
                     </span>
-                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${
-                      (state.healthPercent ?? state.health ?? 100) > 50
-                        ? 'bg-emerald-800/30 text-emerald-950 dark:text-emerald-300'
-                        : (state.healthPercent ?? state.health ?? 100) > 25
-                        ? 'bg-amber-800/30 text-amber-900 animate-pulse'
-                        : 'bg-red-800/40 text-red-900 dark:text-red-300 animate-bounce'
-                    }`}>
-                      ❤️ {state.healthPercent ?? state.health ?? 100}%
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[9px] font-black tabular-nums whitespace-nowrap flex items-center gap-0.5 ${
+                        (state.healthPercent ?? 100) > 50
+                          ? 'bg-emerald-500/25 text-emerald-950'
+                          : (state.healthPercent ?? 100) > 25
+                          ? 'bg-amber-500/30 text-amber-950'
+                          : 'bg-red-500/30 text-red-950'
+                      }`}
+                    >
+                      <span>❤️</span>
+                      <span>{Math.round(state.healthPercent ?? 100)}%</span>
                     </span>
                   </div>
 
                   {/* Emotion Pill Badge */}
                   <button
+                    type="button"
                     onClick={triggerPettingWithDialogue}
                     title={emotionInfo.description}
-                    className="flex items-center gap-1 bg-black/15 hover:bg-black/25 px-1.5 py-0.5 rounded-full text-[9px] font-bold cursor-pointer transition-all active:scale-95 border border-black/10 max-w-[130px] truncate"
+                    className="flex items-center gap-1 bg-black/10 hover:bg-black/20 text-slate-950 px-1.5 py-0.5 rounded-full text-[9px] font-bold cursor-pointer transition-all active:scale-95 border border-black/10 min-w-0 truncate"
                   >
-                    <span>{emotionInfo.icon}</span>
+                    <span className="shrink-0">{emotionInfo.icon}</span>
                     <span className="truncate">{emotionInfo.label}</span>
                   </button>
 
                   {/* Egg Temperature (only chick eggs) or Hungry/Happy heart icons preview */}
                   {state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK ? (
-                    <div
-                      className="flex items-center gap-1 font-mono text-[9px] font-black bg-amber-500/20 text-amber-950 dark:text-amber-300 px-1.5 py-0.5 rounded cursor-pointer border border-amber-500/40"
+                    <button
+                      type="button"
+                      className="flex items-center gap-0.5 font-mono text-[9px] font-black bg-amber-500/25 text-amber-950 px-1.5 py-0.5 rounded cursor-pointer border border-amber-600/30 whitespace-nowrap shrink-0 tabular-nums"
                       title="Calor Vital e Incubación: El huevo absorbe calor con caricias, minijuegos y Zumba. Pulsa para ver."
                       onClick={() => {
+                        haptics.tap();
                         soundManager.playSelect();
                         setActiveScreen('status_page');
                         setMeterPage(1);
                       }}
                     >
-                      <span className="text-[10px]">🌡️</span>
+                      <span>🌡️</span>
                       <span>{(36.0 + ((state.healthPercent ?? 100) / 100) * 2.2).toFixed(1)}°C</span>
-                    </div>
+                    </button>
                   ) : (
-                    <div className="flex items-center gap-1 font-mono text-[9px]">
+                    <div className="flex items-center gap-1 font-mono text-[9px] text-slate-950 whitespace-nowrap shrink-0">
                       <div className="flex items-center" title="Hambre">
                         <span className="mr-0.5">🍖</span>
                         {state.hungryHearts}/4
@@ -1690,6 +1765,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   <EggPetRenderer
                     stage={state.stage}
                     species={state.species}
+                    ageDays={state.ageDays}
                     displayMode={displayMode}
                     isSleeping={state.isSleeping}
                     lightsOn={state.lightsOn}
@@ -1697,10 +1773,10 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                     poopCount={state.poopCount}
                     hungryHearts={state.hungryHearts}
                     happyHearts={state.happyHearts}
-                    disciplinePercent={state.disciplinePercent}
+                    disciplinePercent={state.discipline}
                     activeScreen={activeScreen}
                     foodType={foodChoice}
-                    healthPercent={state.healthPercent ?? state.health ?? 100}
+                    healthPercent={state.healthPercent ?? 100}
                     onPetClick={triggerPettingWithDialogue}
                     isMiniGameMultiplePets={hasMultiplePets}
                   />
@@ -1729,8 +1805,9 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                       ¡ENFERMO! 💉
                     </span>
                   ) : state.poopCount > 0 ? (
-                    <span className="text-amber-800 font-bold">
-                      {state.poopCount} Popó(s) 🦆
+                    <span className="text-amber-800 font-bold inline-flex items-center">
+                      {state.poopCount} Popó(s)
+                      <BathDuckIcon className="w-3.5 h-3.5 ml-1" />
                     </span>
                   ) : (
                     <span className="opacity-75 font-mono">Peso: {state.weightGrams}g</span>
@@ -1753,6 +1830,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                   key={icon.id}
                   onClick={() => {
                     if (!isAttentionIcon) {
+                      haptics.tap();
                       soundManager.playBeep(1100, 0.02);
                       setSelectedIconIdx(actualIdx);
                     }
@@ -1761,12 +1839,14 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                     isSelected
                       ? 'bg-amber-400 text-slate-950 scale-110 shadow-lg font-black'
                       : isAlertActive
-                      ? 'bg-red-500 text-white animate-bounce shadow-md font-black'
+                      ? 'bg-red-500 text-white shadow-md font-black'
                       : 'text-slate-500 hover:text-slate-300'
                   }`}
                   title={icon.desc}
                 >
-                  <span className="text-base sm:text-lg leading-none">{icon.symbol}</span>
+                  <span className="text-base sm:text-lg leading-none flex items-center justify-center">
+                    {icon.id === 'bath' ? <BathDuckIcon className="w-5 h-5" /> : icon.symbol}
+                  </span>
                   <span className="text-[9px] sm:text-[10px] mt-0.5 font-bold uppercase">{icon.label}</span>
                 </button>
               );
@@ -1779,6 +1859,8 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
           {/* Button A (Select / Next) */}
           <div className="flex flex-col items-center">
             <motion.button
+              type="button"
+              aria-label="Elegir [A]"
               whileTap={{ scale: 0.88, y: 3 }}
               onClick={handleButtonA}
               className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-900 hover:bg-slate-800 border-2 border-slate-700 shadow-xl flex items-center justify-center text-white font-black text-sm sm:text-base active:shadow-inner cursor-pointer"
@@ -1793,6 +1875,8 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
           {/* Button B (Execute / Confirm) */}
           <div className="flex flex-col items-center -translate-y-2">
             <motion.button
+              type="button"
+              aria-label="Acción [B]"
               whileTap={{ scale: 0.88, y: 3 }}
               onClick={handleButtonB}
               className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-tr from-amber-500 to-rose-500 hover:from-amber-400 hover:to-rose-400 border-2 border-amber-300 shadow-2xl flex items-center justify-center text-slate-950 font-black text-base sm:text-lg active:shadow-inner cursor-pointer"
@@ -1807,6 +1891,8 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
           {/* Button C (Cancel / Back) */}
           <div className="flex flex-col items-center">
             <motion.button
+              type="button"
+              aria-label="Volver [C]"
               whileTap={{ scale: 0.88, y: 3 }}
               onClick={handleButtonC}
               className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-slate-900 hover:bg-slate-800 border-2 border-slate-700 shadow-xl flex items-center justify-center text-white font-black text-sm sm:text-base active:shadow-inner cursor-pointer"

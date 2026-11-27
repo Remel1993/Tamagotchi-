@@ -17,6 +17,14 @@ class ZumbaAudioEngine {
     }
   }
 
+  public unlockAudio() {
+    try {
+      this.initCtx();
+    } catch {
+      // Ignore
+    }
+  }
+
   // Play a kick bass drum
   private playKick(time: number) {
     if (!this.ctx) return;
