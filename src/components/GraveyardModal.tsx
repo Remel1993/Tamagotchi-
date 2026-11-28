@@ -7,10 +7,11 @@ import {
   Sparkles,
   Flame,
   Award,
-  BookOpen
+  BookOpen,
+  Trash2
 } from 'lucide-react';
 import { GraveyardRecord } from '../types/tamagotchi';
-import { placeFlowersOnGrave } from '../services/storage';
+import { placeFlowersOnGrave, deleteGraveyardRecord } from '../services/storage';
 import { soundManager } from '../services/soundEffects';
 import { haptics } from '../services/haptics';
 import { BottomSheet } from './BottomSheet';
@@ -32,6 +33,7 @@ export const GraveyardModal: React.FC<GraveyardModalProps> = ({
     records.length > 0 ? records[0] : null
   );
   const [flowerNotification, setFlowerNotification] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const handlePlaceFlowers = (graveId: string, name: string) => {
     haptics.confirm();
@@ -45,6 +47,17 @@ export const GraveyardModal: React.FC<GraveyardModalProps> = ({
       });
     }
     setFlowerNotification(`🌸 Has depositado flores en la lápida de ${name}`);
+    setTimeout(() => setFlowerNotification(null), 2500);
+  };
+
+  const handleDeleteMemorial = (graveId: string, name: string) => {
+    haptics.confirm();
+    soundManager.playCancel();
+    const updated = deleteGraveyardRecord(graveId);
+    onRecordsUpdated(updated);
+    setConfirmDeleteId(null);
+    setSelectedRecord(updated.length > 0 ? updated[0] : null);
+    setFlowerNotification(`🗑️ Memorial de ${name} eliminado del cementerio`);
     setTimeout(() => setFlowerNotification(null), 2500);
   };
 
@@ -221,14 +234,54 @@ export const GraveyardModal: React.FC<GraveyardModalProps> = ({
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => handlePlaceFlowers(selectedRecord.id, selectedRecord.name)}
-                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-pink-500/20 hover:bg-pink-500/30 border border-pink-500/40 text-pink-200 font-bold py-2 px-3 rounded-2xl text-xs transition-colors cursor-pointer active:scale-95"
-              >
-                <span>🌸</span>
-                <span>Dejar Flores ({selectedRecord.flowersPlaced})</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handlePlaceFlowers(selectedRecord.id, selectedRecord.name)}
+                  className="flex-1 min-h-[44px] flex items-center justify-center gap-2 bg-pink-500/20 hover:bg-pink-500/30 border border-pink-500/40 text-pink-200 font-bold py-2 px-3 rounded-2xl text-xs transition-colors cursor-pointer active:scale-95"
+                >
+                  <span>🌸</span>
+                  <span>Dejar Flores ({selectedRecord.flowersPlaced})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.tap();
+                    setConfirmDeleteId(
+                      confirmDeleteId === selectedRecord.id ? null : selectedRecord.id
+                    );
+                  }}
+                  aria-label={`Eliminar memorial de ${selectedRecord.name}`}
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-2xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 cursor-pointer active:scale-95"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+
+              {confirmDeleteId === selectedRecord.id && (
+                <div className="bg-rose-950/40 border border-rose-500/30 rounded-2xl p-3 space-y-2">
+                  <p className="text-xs text-rose-200 font-semibold">
+                    ¿Eliminar el memorial de {selectedRecord.name} del cementerio?
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="flex-1 min-h-[38px] rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteMemorial(selectedRecord.id, selectedRecord.name)}
+                      aria-label={`Confirmar eliminación del memorial de ${selectedRecord.name}`}
+                      className="flex-1 min-h-[38px] rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Confirmar
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

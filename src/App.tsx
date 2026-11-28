@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { WifiOff, X } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { AppTab } from './types/tamagotchi';
 import { useTamagotchiEngine } from './hooks/useTamagotchiEngine';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -13,8 +15,11 @@ import { ProgressTabView } from './components/tabs/ProgressTabView';
 import { MoreTabView } from './components/tabs/MoreTabView';
 import { GraveyardModal } from './components/GraveyardModal';
 import { NewPetModal } from './components/NewPetModal';
+import { ManagePetsModal } from './components/ManagePetsModal';
 import { ManualModal } from './components/ManualModal';
 import { NotificationSettingsModal } from './components/NotificationSettingsModal';
+import { ClockSettingsModal } from './components/ClockSettingsModal';
+import { BackupModal } from './components/BackupModal';
 
 function getInitialView(): 'welcome' | 'device' {
   if (typeof window !== 'undefined') {
@@ -35,8 +40,11 @@ export function App() {
 
   const [showGraveyard, setShowGraveyard] = useState<boolean>(false);
   const [showNewPet, setShowNewPet] = useState<boolean>(false);
+  const [showManagePets, setShowManagePets] = useState<boolean>(false);
   const [showGuide, setShowGuide] = useState<boolean>(false);
   const [showNotificationSettings, setShowNotificationSettings] = useState<boolean>(false);
+  const [showClockModal, setShowClockModal] = useState<boolean>(false);
+  const [showBackup, setShowBackup] = useState<boolean>(false);
 
   const { petState } = engine;
   const prevIsDeadRef = useRef<boolean>(petState.isDead);
@@ -60,6 +68,47 @@ export function App() {
       }
     }
   }, [petState.isDead, petState.name, currentView, engine.showRewardNotification]);
+
+  // Native Android hardware/gesture Back button navigation
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener('backButton', () => {
+      if (showBackup) return setShowBackup(false);
+      if (showClockModal) return setShowClockModal(false);
+      if (showNotificationSettings) return setShowNotificationSettings(false);
+      if (showGuide) return setShowGuide(false);
+      if (showManagePets) return setShowManagePets(false);
+      if (showNewPet) return setShowNewPet(false);
+      if (showGraveyard) return setShowGraveyard(false);
+      if (currentView === 'device') {
+        if (activeTab !== 'pet') {
+          setActiveTab('pet');
+        } else {
+          setCurrentView('welcome');
+        }
+        return;
+      }
+      void CapApp.exitApp();
+    }).then((handle) => {
+      listenerHandle = handle;
+    });
+    return () => {
+      if (listenerHandle) {
+        void listenerHandle.remove();
+      }
+    };
+  }, [
+    showBackup,
+    showClockModal,
+    showNotificationSettings,
+    showGuide,
+    showManagePets,
+    showNewPet,
+    showGraveyard,
+    currentView,
+    activeTab
+  ]);
 
   const alternateLivingSlot = engine.petSlots.find(
     (s) => !s.isDead && s.id !== petState.id
@@ -180,12 +229,15 @@ export function App() {
           theme={engine.theme}
           soundEnabled={engine.soundEnabled}
           timeOfDay={engine.activeTimeOfDay}
-          onCycleTimeOfDay={engine.handleCycleTimeOfDay}
+          clockDate={engine.clockDate}
+          clockUse24Hour={engine.clockSettings.use24Hour}
+          onOpenClock={() => setShowClockModal(true)}
           onStartGame={handleEnterPetHub}
           onOpenZumbaTab={() => openDeviceTab('wellness')}
           onOpenProgressTab={() => openDeviceTab('progress')}
           onOpenGraveyard={() => setShowGraveyard(true)}
           onOpenNewPet={() => setShowNewPet(true)}
+          onOpenManagePets={() => setShowManagePets(true)}
           onOpenGuide={() => setShowGuide(true)}
           onOpenNotifications={() => setShowNotificationSettings(true)}
           onToggleSound={engine.handleToggleSound}
@@ -196,11 +248,13 @@ export function App() {
           <AndroidTopBar
             petState={petState}
             activeTimeOfDay={engine.activeTimeOfDay}
-            simulatedDate={engine.simulatedDate}
+            clockDate={engine.clockDate}
+            clockUse24Hour={engine.clockSettings.use24Hour}
+            clockMode={engine.clockSettings.mode}
             soundEnabled={engine.soundEnabled}
             isOnline={isOnline}
             onGoWelcome={() => setCurrentView('welcome')}
-            onCycleTimeOfDay={engine.handleCycleTimeOfDay}
+            onOpenClock={() => setShowClockModal(true)}
             onToggleSound={engine.handleToggleSound}
             onOpenNotifications={() => setShowNotificationSettings(true)}
           />
@@ -212,12 +266,17 @@ export function App() {
                 petSlots={engine.petSlots}
                 theme={engine.theme}
                 displayMode={engine.displayMode}
+                clockDate={engine.clockDate}
+                clockUse24Hour={engine.clockSettings.use24Hour}
+                onOpenClock={() => setShowClockModal(true)}
                 onThemeChange={engine.setTheme}
                 onDisplayModeChange={engine.setDisplayMode}
                 onSwitchPet={engine.handleSwitchPet}
                 onOpenNewPet={() => setShowNewPet(true)}
+                onOpenManagePets={() => setShowManagePets(true)}
                 onOpenGraveyard={() => setShowGraveyard(true)}
                 onOpenZumbaTab={() => setActiveTab('wellness')}
+                onCancelZumba={engine.handleCancelZumbaWorkout}
                 onToggleSleep={engine.handleToggleSleep}
                 onFeedMeal={engine.handleFeedMeal}
                 onFeedSnack={engine.handleFeedSnack}
@@ -236,6 +295,7 @@ export function App() {
                 isZumbaMusicPlaying={engine.isZumbaMusicPlaying}
                 onToggleZumbaMusic={engine.handleToggleZumbaMusic}
                 onDirectZumba={engine.handleDirectZumbaWorkout}
+                onCancelZumba={engine.handleCancelZumbaWorkout}
                 onManualZumbaComplete={engine.handleManualZumbaComplete}
                 onDrinkWater={engine.handleDrinkWater}
                 onTakePills={engine.handleTakePills}
@@ -259,8 +319,14 @@ export function App() {
                 soundEnabled={engine.soundEnabled}
                 hapticsEnabled={engine.hapticsEnabled}
                 activeTimeOfDay={engine.activeTimeOfDay}
+                clockDate={engine.clockDate}
+                clockUse24Hour={engine.clockSettings.use24Hour}
+                clockMode={engine.clockSettings.mode}
                 simulatedDate={engine.simulatedDate}
+                onOpenClock={() => setShowClockModal(true)}
+                onOpenBackup={() => setShowBackup(true)}
                 onOpenNewPet={() => setShowNewPet(true)}
+                onOpenManagePets={() => setShowManagePets(true)}
                 onOpenGraveyard={() => setShowGraveyard(true)}
                 onOpenNotifications={() => setShowNotificationSettings(true)}
                 onOpenManual={() => setShowGuide(true)}
@@ -303,11 +369,26 @@ export function App() {
           <NewPetModal
             currentGeneration={petState.generation}
             onClose={() => setShowNewPet(false)}
-            onConfirmHatch={(name, species) => {
-              engine.handleConfirmNewPet(name, species);
+            onConfirmHatch={(name, species, ownerGender) => {
+              engine.handleConfirmNewPet(name, species, ownerGender);
               setShowNewPet(false);
               setActiveTab('pet');
               setCurrentView('device');
+            }}
+          />
+        )}
+
+        {showManagePets && (
+          <ManagePetsModal
+            petSlots={engine.petSlots}
+            activePet={petState}
+            onClose={() => setShowManagePets(false)}
+            onSwitchPet={engine.handleSwitchPet}
+            onRenamePet={engine.handleRenamePet}
+            onDeletePet={engine.handleDeletePet}
+            onOpenNewPet={() => {
+              setShowManagePets(false);
+              setShowNewPet(true);
             }}
           />
         )}
@@ -323,6 +404,31 @@ export function App() {
             petSpecies={petState.species}
             onClose={() => setShowNotificationSettings(false)}
             onShowToast={engine.showRewardNotification}
+          />
+        )}
+
+        {showClockModal && (
+          <ClockSettingsModal
+            clockDate={engine.clockDate}
+            clockSettings={engine.clockSettings}
+            timeOfDayMode={engine.timeOfDayMode}
+            activeTimeOfDay={engine.activeTimeOfDay}
+            onSetCustomTime={engine.handleSetCustomTime}
+            onShiftMinutes={engine.handleShiftClockMinutes}
+            onSyncDeviceTime={engine.handleSyncDeviceTime}
+            onToggle24Hour={engine.handleToggleClock24Hour}
+            onCycleTimeOfDay={engine.handleCycleTimeOfDay}
+            onClose={() => setShowClockModal(false)}
+          />
+        )}
+
+        {showBackup && (
+          <BackupModal
+            petsCount={engine.petSlots.length}
+            graveyardCount={engine.graveyardRecords.length}
+            onExportJson={engine.handleExportBackupJson}
+            onImportJson={engine.handleImportBackupJson}
+            onClose={() => setShowBackup(false)}
           />
         )}
       </AnimatePresence>

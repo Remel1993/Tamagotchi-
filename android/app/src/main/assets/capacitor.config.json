@@ -1,0 +1,15 @@
+{
+	"appId": "com.tamagotchi.virtualpet",
+	"appName": "Tamagotchi",
+	"webDir": "dist",
+	"backgroundColor": "#0f172a",
+	"android": {
+		"allowMixedContent": false,
+		"backgroundColor": "#0f172a"
+	},
+	"plugins": {
+		"LocalNotifications": {
+			"iconColor": "#fbbf24"
+		}
+	}
+}

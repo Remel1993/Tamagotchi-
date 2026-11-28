@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
+  OwnerGender,
   TamagotchiState,
   PetSpecies,
   DeviceTheme,
@@ -14,6 +15,7 @@ import {
   saveState,
   resetToNewEgg,
   loadGraveyard,
+  saveGraveyard,
   addGraveyardRecord,
   SECONDS_PER_DAY,
   getTodayDateString,
@@ -22,10 +24,16 @@ import {
   generateInitialAchievements,
   getInitialOwnerHabits,
   loadPetSlots,
+  savePetSlots,
   updatePetInSlots,
   removePetSlot,
   calculateStageForSeconds
 } from '../services/storage';
+import {
+  renamePetInSlots,
+  deletePetFromSlots,
+  isSamePetSlot
+} from '../services/petManagement';
 import {
   SimulationAccumulators,
   SimulationEvent,
@@ -33,12 +41,29 @@ import {
   createInitialAccumulators,
   stepSimulationTick,
   advanceHours,
-  applyBrinkOfAbyssUnlock
+  applyBrinkOfAbyssUnlock,
+  calculateNextZumbaStreak,
+  syncVeteranAchievement,
+  cancelZumbaTimer
 } from '../services/simulation';
 import { soundManager } from '../services/soundEffects';
 import { zumbaAudio } from '../services/zumbaAudio';
-import { notificationManager } from '../services/notifications';
+import {
+  getNotificationSettings,
+  notificationManager,
+  saveNotificationSettings
+} from '../services/notifications';
 import { haptics } from '../services/haptics';
+import {
+  ClockSettings,
+  createCustomClockOffset,
+  formatClockTime,
+  getEffectiveClockDate,
+  loadClockSettings,
+  saveClockSettings,
+  shiftClockOffset
+} from '../services/clock';
+import { createBackupPayload, parseAndValidateBackup } from '../services/backup';
 
 export interface ToastMessage {
   id: number;
@@ -77,6 +102,8 @@ export function useTamagotchiEngine() {
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(() => soundManager.isEnabled());
   const [hapticsEnabled, setHapticsEnabledState] = useState<boolean>(() => haptics.isEnabled());
   const [rewardToast, setRewardToast] = useState<ToastMessage | null>(null);
+  const [clockSettings, setClockSettings] = useState<ClockSettings>(loadClockSettings);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const accumulatorsRef = useRef<SimulationAccumulators>(createInitialAccumulators());
   const toastTimerRef = useRef<number | null>(null);
@@ -187,20 +214,108 @@ export function useTamagotchiEngine() {
     return () => window.clearInterval(timer);
   }, [dispatchSimulationEvents]);
 
-  // Periodic reminder check every 30s
+  // Periodic reminder check every 30s + Android background reminder sync
   useEffect(() => {
     const notifTimer = window.setInterval(() => {
       const current = petStateRef.current;
       if (!current.isDead) {
-        notificationManager.checkAndTriggerReminder(current);
+        const currentClock = getEffectiveClockDate(clockSettingsRef.current, Date.now());
+        notificationManager.checkAndTriggerReminder(current, currentClock);
       }
     }, 30000);
     return () => window.clearInterval(notifTimer);
   }, []);
 
+  // Real-time 1-second wall-clock ticker + visibility snap so the clock never drifts
+  useEffect(() => {
+    const syncNow = () => setNowMs(Date.now());
+    const clockTimer = window.setInterval(syncNow, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        syncNow();
+      } else {
+        const currentClock = getEffectiveClockDate(clockSettingsRef.current, Date.now());
+        void notificationManager.syncScheduledReminders(petStateRef.current, currentClock);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(clockTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  const clockSettingsRef = useRef<ClockSettings>(clockSettings);
+  clockSettingsRef.current = clockSettings;
+
+  useEffect(() => {
+    saveClockSettings(clockSettings);
+  }, [clockSettings]);
+
+  const clockDate = getEffectiveClockDate(clockSettings, nowMs);
   const simulatedDate = getSimulatedDate(petState);
   const activeTimeOfDay: DayNightTimeOfDay =
-    timeOfDayMode === 'auto' ? getDayNightTimeOfDay(simulatedDate) : timeOfDayMode;
+    timeOfDayMode === 'auto' ? getDayNightTimeOfDay(clockDate) : timeOfDayMode;
+
+  const handleSetCustomTime = useCallback(
+    (hours: number, minutes: number) => {
+      const currentNow = Date.now();
+      const offsetMs = createCustomClockOffset(hours, minutes, 0, currentNow);
+      setNowMs(currentNow);
+      setClockSettings((prev) => ({
+        ...prev,
+        mode: 'custom',
+        offsetMs
+      }));
+      const formatted = formatClockTime(new Date(currentNow + offsetMs), {
+        use24Hour: clockSettings.use24Hour
+      });
+      showRewardNotification(
+        'Reloj ajustado',
+        `Ahora corre a tiempo real desde las ${formatted}.`,
+        '🕒'
+      );
+    },
+    [clockSettings.use24Hour, showRewardNotification]
+  );
+
+  const handleShiftClockMinutes = useCallback((deltaMinutes: number) => {
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    setClockSettings((prev) => {
+      const baseOffset = prev.mode === 'custom' ? prev.offsetMs : 0;
+      return {
+        ...prev,
+        mode: 'custom',
+        offsetMs: shiftClockOffset(baseOffset, deltaMinutes)
+      };
+    });
+  }, []);
+
+  const handleSyncDeviceTime = useCallback(() => {
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    setClockSettings((prev) => ({
+      ...prev,
+      mode: 'device',
+      offsetMs: 0
+    }));
+    const formatted = formatClockTime(new Date(currentNow), {
+      use24Hour: clockSettings.use24Hour
+    });
+    showRewardNotification(
+      'Reloj sincronizado',
+      `Sincronizado con tu hora real (${formatted}).`,
+      '🕒'
+    );
+  }, [clockSettings.use24Hour, showRewardNotification]);
+
+  const handleToggleClock24Hour = useCallback(() => {
+    setClockSettings((prev) => ({
+      ...prev,
+      use24Hour: !prev.use24Hour
+    }));
+  }, []);
 
   const handleCycleTimeOfDay = useCallback(() => {
     haptics.tap();
@@ -340,13 +455,37 @@ export function useTamagotchiEngine() {
     );
   }, [isZumbaMusicPlaying, showRewardNotification]);
 
+  const handleCancelZumbaWorkout = useCallback(() => {
+    const current = petStateRef.current;
+    if ((current.zumbaTimerRemainingSeconds || 0) <= 0 && !zumbaAudio.isMusicPlaying()) {
+      return;
+    }
+
+    haptics.cancel();
+    soundManager.playCancel();
+    zumbaAudio.stopWorkoutMusic();
+    setIsZumbaMusicPlaying(false);
+
+    setPetState((prev) => cancelZumbaTimer(prev));
+    showRewardNotification(
+      'Baile cancelado',
+      'Se detuvo el temporizador de Zumba y la música.',
+      '⏹️'
+    );
+  }, [showRewardNotification]);
+
   const handleManualZumbaComplete = useCallback(
     (minutes: number, calories: number) => {
       const current = petStateRef.current;
       if (current.isDead) return;
 
+      const cleanMinutes = Math.max(1, Math.round(minutes));
+      const cleanCalories = Math.max(1, Math.round(calories));
       const today = getTodayDateString(getSimulatedDate(current));
       const alreadyRewarded = current.zumbaCompletedDate === today;
+      const prevTodayMinutes = current.zumbaData?.todayMinutesCompleted || 0;
+      const nextTodayMinutes = prevTodayMinutes + cleanMinutes;
+      const reachedDailyGoalNow = !alreadyRewarded && nextTodayMinutes >= 20;
 
       haptics.success();
       soundManager.playZumbaFinishBeep();
@@ -355,8 +494,13 @@ export function useTamagotchiEngine() {
         setIsZumbaMusicPlaying(false);
       }
 
-      const prevHp = typeof current.healthPercent === 'number' ? current.healthPercent : 100;
-      const bonusSeconds = alreadyRewarded ? 0 : SECONDS_PER_DAY;
+      const bonusSeconds = reachedDailyGoalNow ? SECONDS_PER_DAY : 0;
+      const hpGain = reachedDailyGoalNow
+        ? 35
+        : alreadyRewarded
+        ? Math.min(10, Math.max(2, Math.round(cleanMinutes * 0.5)))
+        : Math.min(15, Math.max(2, Math.round(cleanMinutes * 0.75)));
+
       const totalEffective = current.elapsedSeconds + current.growthBonusSeconds + bonusSeconds;
       const evolvedStage = Math.max(current.stage, calculateStageForSeconds(totalEffective));
       const evolvedNow = evolvedStage > current.stage;
@@ -364,24 +508,30 @@ export function useTamagotchiEngine() {
       setPetState((prev) => {
         if (prev.isDead) return prev;
         const currentHp = typeof prev.healthPercent === 'number' ? prev.healthPercent : 100;
-        const newHp = Math.min(100, currentHp + (alreadyRewarded ? 10 : 35));
-        const nextBonusSeconds = prev.growthBonusSeconds + bonusSeconds;
+        const newHp = Math.min(100, currentHp + hpGain);
+        const prevToday = prev.zumbaData?.todayMinutesCompleted || 0;
+        const nextToday = prevToday + cleanMinutes;
+        const prevAlready = prev.zumbaCompletedDate === today;
+        const hitGoal = !prevAlready && nextToday >= 20;
+
+        const nextBonusSeconds = prev.growthBonusSeconds + (hitGoal ? SECONDS_PER_DAY : 0);
         const nextTotalEffective = prev.elapsedSeconds + nextBonusSeconds;
         const nextStage = Math.max(prev.stage, calculateStageForSeconds(nextTotalEffective));
-        const totalMinutesEver = (prev.zumbaData?.totalMinutesEver || 0) + minutes;
+        const totalMinutesEver = (prev.zumbaData?.totalMinutesEver || 0) + cleanMinutes;
 
-        const baseAchs = (prev.achievements || generateInitialAchievements()).map((a) => {
+        let baseAchs = (prev.achievements || generateInitialAchievements()).map((a) => {
           if (a.id === 'rhythm_king') {
             const sessions = Math.max(a.current, Math.floor(totalMinutesEver / 20));
             return { ...a, current: sessions, unlocked: a.unlocked || sessions >= a.target };
           }
-          if (a.id === 'veteran_7_days' && nextStage === EvolutionStage.ADULT_CHICK) {
-            return { ...a, current: 7, unlocked: a.unlocked || newHp >= 80 };
-          }
           return a;
         });
-
+        baseAchs = syncVeteranAchievement(baseAchs, nextStage, newHp);
         const finalAchs = applyBrinkOfAbyssUnlock(baseAchs, newHp, prev.lowestHealthRecorded);
+
+        const nextStreak = hitGoal
+          ? calculateNextZumbaStreak(prev.zumbaData, today)
+          : prev.zumbaData?.currentStreakDays || 0;
 
         return {
           ...prev,
@@ -389,28 +539,34 @@ export function useTamagotchiEngine() {
           ageDays: Math.min(7, Math.floor(nextTotalEffective / SECONDS_PER_DAY) + 1),
           stage: nextStage,
           healthPercent: newHp,
-          happyHearts: 4,
-          hungryHearts: Math.max(3, prev.hungryHearts),
-          discipline: Math.min(100, prev.discipline + 20),
-          zumbaTimerRemainingSeconds: 0,
-          zumbaCompletedDate: today,
+          happyHearts: hitGoal
+            ? 4
+            : Math.min(4, prev.happyHearts + (cleanMinutes >= 5 ? 1 : 0)),
+          hungryHearts: hitGoal ? Math.max(3, prev.hungryHearts) : prev.hungryHearts,
+          discipline: hitGoal ? Math.min(100, prev.discipline + 20) : prev.discipline,
+          zumbaTimerRemainingSeconds: hitGoal ? 0 : prev.zumbaTimerRemainingSeconds,
+          zumbaCompletedDate: hitGoal ? today : prev.zumbaCompletedDate,
           zumbaData: {
             ...prev.zumbaData,
-            todayMinutesCompleted: (prev.zumbaData?.todayMinutesCompleted || 0) + minutes,
+            todayMinutesCompleted: nextToday,
+            currentStreakDays: nextStreak,
             totalMinutesEver,
-            totalCaloriesBurned: (prev.zumbaData?.totalCaloriesBurned || 0) + calories,
-            lastZumbaDate: today
+            totalCaloriesBurned: (prev.zumbaData?.totalCaloriesBurned || 0) + cleanCalories,
+            lastZumbaDate: hitGoal ? today : prev.zumbaData?.lastZumbaDate || ''
           },
-          quests: prev.quests.map((q) =>
-            q.category === 'zumba' || q.id === 'quest-zumba'
-              ? {
-                  ...q,
-                  current: Math.min(q.target, q.current + minutes),
-                  completed: q.current + minutes >= q.target || !alreadyRewarded,
-                  claimed: q.claimed || !alreadyRewarded
-                }
-              : q
-          ),
+          quests: prev.quests.map((q) => {
+            if (q.category === 'zumba' || q.id === 'quest-zumba') {
+              const nextQCurrent = Math.min(q.target, q.current + cleanMinutes);
+              const isCompleted = nextQCurrent >= q.target;
+              return {
+                ...q,
+                current: nextQCurrent,
+                completed: q.completed || isCompleted,
+                claimed: q.claimed || hitGoal
+              };
+            }
+            return q;
+          }),
           achievements: finalAchs
         };
       });
@@ -430,23 +586,29 @@ export function useTamagotchiEngine() {
               ? '¡Perro Campeón!'
               : '¡Pollo Adulto!'
             : '¡Evolución con Zumba!'
+          : reachedDailyGoalNow
+          ? '🏆 ¡Meta Diaria de Zumba Alcanzada!'
           : '¡Entrenamiento guardado!',
-        alreadyRewarded && prevHp >= 0
-          ? `Sumaste ${minutes} min y ${calories} kcal extra (+10% Salud).`
-          : `¡+1 Día (+24h) de crecimiento, +35% Salud y Felicidad al máximo!`,
-        evolvedNow ? (current.species === 'dog' ? '🐶' : '🐣') : '🏆'
+        reachedDailyGoalNow
+          ? '¡Completaste 20 min hoy! +1 Día (+24h) de crecimiento, +35% Salud y Felicidad al máximo.'
+          : alreadyRewarded
+          ? `Sumaste ${cleanMinutes} min y ${cleanCalories} kcal extra (+${hpGain}% Salud).`
+          : `Sumaste ${cleanMinutes} min (${nextTodayMinutes}/20 min hoy · +${hpGain}% Salud). Completa 20 min para ganar +1 Día (+24h).`,
+        evolvedNow ? (current.species === 'dog' ? '🐶' : '🐣') : reachedDailyGoalNow ? '🏆' : '💃'
       );
     },
     [showRewardNotification]
   );
 
   const handleFeedMeal = useCallback(() => {
-    if (petStateRef.current.isDead) return;
+    const current = petStateRef.current;
+    if (current.isDead || current.isSleeping) return;
+    if (current.species !== 'dog' && current.stage < EvolutionStage.BABY_CHICK) return;
     haptics.confirm();
-    const willPoop = Math.random() < 0.4 && petStateRef.current.poopCount < 4;
+    const willPoop = Math.random() < 0.4 && current.poopCount < 4;
     if (willPoop) soundManager.playPoop();
     setPetState((prev) => {
-      if (prev.isDead) return prev;
+      if (prev.isDead || prev.isSleeping) return prev;
       const currentHp = typeof prev.healthPercent === 'number' ? prev.healthPercent : 100;
       const newHp = Math.min(100, currentHp + 5);
       return {
@@ -463,10 +625,12 @@ export function useTamagotchiEngine() {
   }, [updateQuest]);
 
   const handleFeedSnack = useCallback(() => {
-    if (petStateRef.current.isDead) return;
+    const current = petStateRef.current;
+    if (current.isDead || current.isSleeping) return;
+    if (current.species !== 'dog' && current.stage < EvolutionStage.BABY_CHICK) return;
     haptics.tap();
     setPetState((prev) => {
-      if (prev.isDead) return prev;
+      if (prev.isDead || prev.isSleeping) return prev;
       return {
         ...prev,
         happyHearts: Math.min(4, prev.happyHearts + 1),
@@ -603,6 +767,8 @@ export function useTamagotchiEngine() {
         healthPercent: newHp,
         isSick: false,
         sickDosesNeeded: 0,
+        snacksEaten: 0,
+        needsAttention: prev.hungryHearts === 0 || prev.happyHearts === 0 || prev.poopCount >= 2,
         ownerHabits: updatedHabits,
         achievements: applyBrinkOfAbyssUnlock(achs, newHp, prev.lowestHealthRecorded)
       };
@@ -736,12 +902,13 @@ export function useTamagotchiEngine() {
         const nextBonusSeconds = won ? prev.growthBonusSeconds + 1800 : prev.growthBonusSeconds;
         const totalEffective = prev.elapsedSeconds + nextBonusSeconds;
         const nextStage = Math.max(prev.stage, calculateStageForSeconds(totalEffective));
-        const achs = (prev.achievements || generateInitialAchievements()).map((a) => {
+        let achs = (prev.achievements || generateInitialAchievements()).map((a) => {
           if (a.id === 'minigame_master') {
             return { ...a, current: minigamesWon, unlocked: a.unlocked || minigamesWon >= 5 };
           }
           return a;
         });
+        achs = syncVeteranAchievement(achs, nextStage, newHp);
 
         return {
           ...prev,
@@ -807,7 +974,18 @@ export function useTamagotchiEngine() {
       haptics.success();
       soundManager.playHappy();
       const today = getTodayDateString(getSimulatedDate(current));
+      const alreadyZumbaSnapshot = current.zumbaCompletedDate === today;
+
       let toastMessage = '¡Reto diario completado!';
+      if (questId === 'quest-feed') toastMessage = '+1 Corazón de Hambre, +15% Disciplina y +10% Salud.';
+      else if (questId === 'quest-game') toastMessage = '+2 Corazones de Felicidad y +10% Salud.';
+      else if (questId === 'quest-clean') toastMessage = 'Inmunidad contra enfermedades activa por 6 horas.';
+      else if (questId === 'quest-pet') toastMessage = '+20% Disciplina y Buena Conducta.';
+      else if (questId === 'quest-zumba') {
+        toastMessage = alreadyZumbaSnapshot
+          ? '+1 hora de impulso y +10% Salud Vital.'
+          : '+1 Día (+24h) de Crecimiento y +35% Salud Vital.';
+      }
 
       setPetState((prev) => {
         if (prev.isDead) return prev;
@@ -822,40 +1000,41 @@ export function useTamagotchiEngine() {
         let nextBonusSeconds = prev.growthBonusSeconds;
         let nextImmunity = prev.immunityUntilElapsedSeconds;
         let nextZumbaCompleted = prev.zumbaCompletedDate;
+        let nextZumbaData = prev.zumbaData;
 
         if (questId === 'quest-feed') {
           nextHungry = Math.min(4, prev.hungryHearts + 1);
           nextDiscipline = Math.min(100, prev.discipline + 15);
           nextHp = Math.min(100, currentHp + 10);
-          toastMessage = '+1 Corazón de Hambre, +15% Disciplina y +10% Salud.';
         } else if (questId === 'quest-game') {
           nextHappy = Math.min(4, prev.happyHearts + 2);
           nextHp = Math.min(100, currentHp + 10);
-          toastMessage = '+2 Corazones de Felicidad y +10% Salud.';
         } else if (questId === 'quest-clean') {
           nextImmunity = prev.elapsedSeconds + 6 * 3600;
           nextHp = Math.min(100, currentHp + 10);
-          toastMessage = 'Escudo de inmunidad contra enfermedades activo por 6 horas.';
         } else if (questId === 'quest-pet') {
           nextDiscipline = Math.min(100, prev.discipline + 20);
           nextHp = Math.min(100, currentHp + 5);
-          toastMessage = '+20% Disciplina y Buena Conducta.';
         } else if (questId === 'quest-zumba') {
           const alreadyZumba = prev.zumbaCompletedDate === today;
           if (!alreadyZumba) {
             nextBonusSeconds += SECONDS_PER_DAY;
             nextHp = Math.min(100, currentHp + 35);
             nextZumbaCompleted = today;
-            toastMessage = '+1 Día (+24h) de Crecimiento y +35% Salud Vital.';
+            nextZumbaData = {
+              ...prev.zumbaData,
+              currentStreakDays: calculateNextZumbaStreak(prev.zumbaData, today),
+              lastZumbaDate: today
+            };
           } else {
             nextBonusSeconds += 3600;
             nextHp = Math.min(100, currentHp + 10);
-            toastMessage = '+1 hora de impulso y +10% Salud Vital.';
           }
         }
 
         const totalEffective = prev.elapsedSeconds + nextBonusSeconds;
         const nextStage = Math.max(prev.stage, calculateStageForSeconds(totalEffective));
+        const syncedAchs = syncVeteranAchievement(prev.achievements, nextStage, nextHp);
 
         return {
           ...prev,
@@ -868,15 +1047,11 @@ export function useTamagotchiEngine() {
           stage: nextStage,
           immunityUntilElapsedSeconds: nextImmunity,
           zumbaCompletedDate: nextZumbaCompleted,
+          zumbaData: nextZumbaData,
           quests: prev.quests.map((q) => (q.id === questId ? { ...q, claimed: true } : q)),
-          achievements: applyBrinkOfAbyssUnlock(prev.achievements, nextHp, prev.lowestHealthRecorded)
+          achievements: applyBrinkOfAbyssUnlock(syncedAchs, nextHp, prev.lowestHealthRecorded)
         };
       });
-
-      if (questId === 'quest-feed') toastMessage = '+1 Corazón de Hambre, +15% Disciplina y +10% Salud.';
-      else if (questId === 'quest-game') toastMessage = '+2 Corazones de Felicidad y +10% Salud.';
-      else if (questId === 'quest-clean') toastMessage = 'Inmunidad contra enfermedades activa por 6 horas.';
-      else if (questId === 'quest-pet') toastMessage = '+20% Disciplina y Buena Conducta.';
 
       showRewardNotification('Recompensa reclamada', toastMessage, '🎁');
     },
@@ -884,15 +1059,20 @@ export function useTamagotchiEngine() {
   );
 
   const handleConfirmNewPet = useCallback(
-    (name: string, species: PetSpecies = 'chick') => {
+    (name: string, species: PetSpecies = 'chick', ownerGender?: OwnerGender) => {
       haptics.success();
       accumulatorsRef.current = createInitialAccumulators();
       const prevPet = petStateRef.current;
+      const existingSlots = loadPetSlots();
+      const maxGen = existingSlots.reduce(
+        (max, slot) => Math.max(max, slot.generation || 1),
+        prevPet.generation || 1
+      );
       if (prevPet.isDead) {
         removePetSlot({ id: prevPet.id, generation: prevPet.generation, species: prevPet.species });
       }
-      const nextGen = prevPet.generation + 1;
-      const newState = resetToNewEgg(name, nextGen, prevPet.achievements, species);
+      const nextGen = maxGen + 1;
+      const newState = resetToNewEgg(name, nextGen, prevPet.achievements, species, ownerGender);
       setPetState(newState);
       setPetSlots(loadPetSlots());
       showRewardNotification(
@@ -900,6 +1080,90 @@ export function useTamagotchiEngine() {
         `Generación ${nextGen} lista para cuidar.`,
         species === 'dog' ? '🐶' : '🥚'
       );
+    },
+    [showRewardNotification]
+  );
+
+  const handleRenamePet = useCallback(
+    (targetPet: TamagotchiState, newName: string): { valid: boolean; error?: string } => {
+      const currentSlots = loadPetSlots();
+      const result = renamePetInSlots(currentSlots, petStateRef.current, targetPet, newName);
+      if (!result.valid) {
+        haptics.alert();
+        soundManager.playRefuse();
+        return { valid: false, error: result.error };
+      }
+
+      haptics.confirm();
+      soundManager.playSelect();
+      savePetSlots(result.slots);
+      setPetSlots(result.slots);
+
+      if (isSamePetSlot(petStateRef.current, targetPet)) {
+        saveState(result.activePet);
+        setPetState(result.activePet);
+      }
+
+      showRewardNotification(
+        'Nombre actualizado',
+        `Ahora se llama ${result.activePet.id === targetPet.id ? result.activePet.name : newName.trim().slice(0, 15)}.`,
+        targetPet.species === 'dog' ? '🐶' : '🐣'
+      );
+      return { valid: true };
+    },
+    [showRewardNotification]
+  );
+
+  const handleDeletePet = useCallback(
+    (targetPet: TamagotchiState) => {
+      haptics.confirm();
+      soundManager.playCancel();
+      const currentSlots = loadPetSlots();
+      const result = deletePetFromSlots(currentSlots, petStateRef.current, targetPet, () =>
+        resetToNewEgg('Piolín', 1, petStateRef.current.achievements, 'chick')
+      );
+
+      if (result.deletedWasLast) {
+        if (zumbaAudio.isMusicPlaying()) {
+          zumbaAudio.stopWorkoutMusic();
+        }
+        setIsZumbaMusicPlaying(false);
+        accumulatorsRef.current = createInitialAccumulators();
+        savePetSlots(result.slots);
+        saveState(result.nextActivePet);
+        setPetSlots(result.slots);
+        setPetState(result.nextActivePet);
+        showRewardNotification(
+          'Mascota eliminada',
+          `${targetPet.name} fue eliminada. Se inició una nueva generación limpia (${result.nextActivePet.name}).`,
+          '🥚'
+        );
+        return;
+      }
+
+      savePetSlots(result.slots);
+      setPetSlots(result.slots);
+
+      if (result.deletedWasActive) {
+        if (zumbaAudio.isMusicPlaying()) {
+          zumbaAudio.stopWorkoutMusic();
+        }
+        setIsZumbaMusicPlaying(false);
+        accumulatorsRef.current = createInitialAccumulators();
+        saveState(result.nextActivePet);
+        setPetState(result.nextActivePet);
+        showRewardNotification(
+          'Mascota eliminada',
+          `${targetPet.name} fue eliminada. Ahora cuidas a ${result.nextActivePet.name}.`,
+          result.nextActivePet.species === 'dog' ? '🐶' : '🐣'
+        );
+      } else {
+        showRewardNotification(
+          'Mascota eliminada',
+          `${targetPet.name} fue eliminada de tu lista.`,
+          '🗑️'
+        );
+      }
     },
     [showRewardNotification]
   );
@@ -941,6 +1205,61 @@ export function useTamagotchiEngine() {
     setPetState((prev) => ({ ...prev, simulationSpeedMultiplier: speed }));
   }, []);
 
+  const handleExportBackupJson = useCallback((): string => {
+    const payload = createBackupPayload({
+      activePet: petStateRef.current,
+      petSlots: loadPetSlots(),
+      graveyardRecords: loadGraveyard(),
+      theme,
+      displayMode,
+      clockSettings: clockSettingsRef.current,
+      notificationSettings: getNotificationSettings(),
+      hapticsEnabled
+    });
+    return JSON.stringify(payload, null, 2);
+  }, [theme, displayMode, hapticsEnabled]);
+
+  const handleImportBackupJson = useCallback(
+    (rawJson: string): { valid: boolean; error?: string } => {
+      const parsed = parseAndValidateBackup(rawJson);
+      if (parsed.valid === false) {
+        return { valid: false, error: parsed.error };
+      }
+
+      const { payload } = parsed;
+      accumulatorsRef.current = createInitialAccumulators();
+
+      savePetSlots(payload.petSlots);
+      saveState(payload.activePet);
+      saveGraveyard(payload.graveyardRecords);
+      saveClockSettings(payload.clockSettings);
+      if (payload.notificationSettings) {
+        saveNotificationSettings(payload.notificationSettings);
+      }
+      if (typeof payload.hapticsEnabled === 'boolean') {
+        haptics.setEnabled(payload.hapticsEnabled);
+        setHapticsEnabledState(payload.hapticsEnabled);
+      }
+
+      setTheme(payload.theme);
+      setDisplayMode(payload.displayMode);
+      setClockSettings(payload.clockSettings);
+      setGraveyardRecords(payload.graveyardRecords);
+      setPetSlots(payload.petSlots);
+      setPetState(payload.activePet);
+
+      showRewardNotification(
+        'Respaldo restaurado',
+        `Se recuperó a ${payload.activePet.name} y ${payload.petSlots.length} ${
+          payload.petSlots.length === 1 ? 'mascota' : 'mascotas'
+        }.`,
+        '🛡️'
+      );
+      return { valid: true };
+    },
+    [setTheme, setDisplayMode, showRewardNotification]
+  );
+
   return {
     petState,
     petSlots,
@@ -952,7 +1271,13 @@ export function useTamagotchiEngine() {
     setDisplayMode,
     timeOfDayMode,
     activeTimeOfDay,
+    clockDate,
+    clockSettings,
     simulatedDate,
+    handleSetCustomTime,
+    handleShiftClockMinutes,
+    handleSyncDeviceTime,
+    handleToggleClock24Hour,
     handleCycleTimeOfDay,
     isZumbaMusicPlaying,
     handleToggleZumbaMusic,
@@ -965,6 +1290,7 @@ export function useTamagotchiEngine() {
     dismissToast,
     handleSwitchPet,
     handleDirectZumbaWorkout,
+    handleCancelZumbaWorkout,
     handleManualZumbaComplete,
     handleFeedMeal,
     handleFeedSnack,
@@ -979,9 +1305,13 @@ export function useTamagotchiEngine() {
     handlePet,
     handleClaimQuest,
     handleConfirmNewPet,
+    handleRenamePet,
+    handleDeletePet,
     handleAdvanceHours,
     handleAdvanceDay,
     handleRestoreFullHealth,
-    handleSetSpeedMultiplier
+    handleSetSpeedMultiplier,
+    handleExportBackupJson,
+    handleImportBackupJson
   };
 }

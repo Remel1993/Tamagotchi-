@@ -7,6 +7,9 @@ import {
   stepSimulationTick,
   advanceHours,
   applyBrinkOfAbyssUnlock,
+  applyOfflineCatchUp,
+  calculateNextZumbaStreak,
+  cancelZumbaTimer,
   EIGHT_HOURS_SECONDS
 } from './simulation';
 
@@ -258,3 +261,157 @@ test('applyBrinkOfAbyssUnlock unlocks achievement when recovering to 100% after 
   assert.equal(unlocked.find((a) => a.id === 'brink_of_abyss')?.unlocked, true);
 });
 
+test('midnight rollover preserves lastZumbaDate and resets streak when a day was missed', () => {
+  const pet = makePet({
+    lastQuestResetDate: '2026-11-25',
+    zumbaData: {
+      dailyTargetMinutes: 20,
+      todayMinutesCompleted: 20,
+      currentStreakDays: 3,
+      lastZumbaDate: '2026-11-25',
+      totalMinutesEver: 60,
+      totalCaloriesBurned: 570
+    }
+  });
+
+  const res = stepSimulationTick(pet, createInitialAccumulators(), 1, {
+    todayStr: '2026-11-27',
+    rng: () => 0.99
+  });
+
+  assert.equal(res.nextState.zumbaData.lastZumbaDate, '2026-11-25', 'Must not overwrite lastZumbaDate on rollover');
+  assert.equal(res.nextState.zumbaData.todayMinutesCompleted, 0);
+  assert.equal(res.nextState.zumbaData.currentStreakDays, 0, 'Missed day should reset Zumba streak');
+});
+
+test('calculateNextZumbaStreak increments on consecutive day and resets after gap', () => {
+  assert.equal(
+    calculateNextZumbaStreak(
+      { dailyTargetMinutes: 20, todayMinutesCompleted: 0, currentStreakDays: 0, lastZumbaDate: '', totalMinutesEver: 0, totalCaloriesBurned: 0 },
+      '2026-11-27'
+    ),
+    1
+  );
+  assert.equal(
+    calculateNextZumbaStreak(
+      { dailyTargetMinutes: 20, todayMinutesCompleted: 0, currentStreakDays: 2, lastZumbaDate: '2026-11-26', totalMinutesEver: 40, totalCaloriesBurned: 380 },
+      '2026-11-27'
+    ),
+    3
+  );
+  assert.equal(
+    calculateNextZumbaStreak(
+      { dailyTargetMinutes: 20, todayMinutesCompleted: 0, currentStreakDays: 4, lastZumbaDate: '2026-11-24', totalMinutesEver: 80, totalCaloriesBurned: 760 },
+      '2026-11-27'
+    ),
+    1
+  );
+});
+
+test('applyOfflineCatchUp protects sleeping pet for 8h, auto-wakes it, and limits decay to remaining awake hours', () => {
+  const sleepingChick = makePet({
+    stage: EvolutionStage.BABY_CHICK,
+    elapsedSeconds: SECONDS_PER_DAY * 4,
+    ageDays: 5,
+    isSleeping: true,
+    lightsOn: false,
+    sleepStartSeconds: SECONDS_PER_DAY * 4,
+    healthPercent: 75,
+    hungryHearts: 4,
+    happyHearts: 4,
+    poopCount: 0
+  });
+
+  // 10 hours offline = 8h sleep (recovers to 100% HP) + 2h awake (-1 hunger heart, ~3.3% HP)
+  const res = applyOfflineCatchUp(sleepingChick, 10 * 3600, 1700000000000);
+  assert.equal(res.nextState.isDead, false);
+  assert.equal(res.nextState.isSleeping, false, 'Should auto-wake after 8h sleep');
+  assert.equal(res.nextState.lightsOn, true);
+  assert.equal(res.nextState.sleepStartSeconds, undefined);
+  assert.equal(res.nextState.hungryHearts, 3, 'Only 2 awake hours should decay hunger by 1 heart');
+  assert.equal(res.nextState.poopCount, 0, 'Only 2 awake hours (<3h) should not accumulate poop');
+  assert.ok(res.nextState.healthPercent >= 95, '8h sleep recovery should keep health high');
+});
+
+test('applyOfflineCatchUp keeps eggs free of hunger/happy/poop decay and sets quest_neglect on death', () => {
+  const egg = makePet({
+    species: 'chick',
+    stage: EvolutionStage.EGG_INCUBATING,
+    elapsedSeconds: 0,
+    healthPercent: 100,
+    hungryHearts: 4,
+    happyHearts: 4,
+    poopCount: 0
+  });
+
+  const aliveRes = applyOfflineCatchUp(egg, 12 * 3600, 1700000000000);
+  assert.equal(aliveRes.nextState.hungryHearts, 4);
+  assert.equal(aliveRes.nextState.happyHearts, 4);
+  assert.equal(aliveRes.nextState.poopCount, 0);
+  assert.equal(aliveRes.nextState.isDead, false);
+
+  const dyingEgg = makePet({
+    species: 'chick',
+    stage: EvolutionStage.EGG_INCUBATING,
+    elapsedSeconds: 0,
+    healthPercent: 5
+  });
+  const deadRes = applyOfflineCatchUp(dyingEgg, 12 * 3600, 1700000000000);
+  assert.equal(deadRes.nextState.isDead, true);
+  assert.equal(deadRes.nextState.deathReason, 'quest_neglect');
+  assert.ok(deadRes.graveyardRecord);
+  assert.equal(deadRes.graveyardRecord.deathReason, 'quest_neglect');
+});
+
+test('advanceHours unlocks veteran_7_days when reaching ADULT_CHICK with >= 80% HP', () => {
+  const almostAdult = makePet({
+    stage: EvolutionStage.BABY_CHICK,
+    elapsedSeconds: SECONDS_PER_DAY * 5.8,
+    ageDays: 6,
+    healthPercent: 95
+  });
+
+  const res = advanceHours(almostAdult, 6, 1700000000000);
+  assert.equal(res.nextState.stage, EvolutionStage.ADULT_CHICK);
+  assert.ok(res.nextState.healthPercent >= 80);
+  const vet = res.nextState.achievements.find((a) => a.id === 'veteran_7_days');
+  assert.equal(vet?.current, 7);
+  assert.equal(vet?.unlocked, true);
+});
+
+test('egg dying in stepSimulationTick reports quest_neglect even if a quest was completed', () => {
+  const dyingEgg = makePet({
+    species: 'chick',
+    stage: EvolutionStage.EGG_INCUBATING,
+    elapsedSeconds: 100,
+    healthPercent: 0.0001,
+    quests: INITIAL_TAMAGOTCHI_STATE.quests.map((q, i) =>
+      i === 0 ? { ...q, current: q.target, completed: true } : { ...q }
+    )
+  });
+
+  const res = stepSimulationTick(dyingEgg, createInitialAccumulators(), 1, {
+    todayStr: '2026-11-27',
+    rng: () => 0.99
+  });
+  assert.equal(res.nextState.isDead, true);
+  assert.equal(res.nextState.deathReason, 'quest_neglect');
+});
+
+test('cancelZumbaTimer clears active countdown without granting premature completion rewards', () => {
+  const active = makePet({
+    zumbaTimerRemainingSeconds: 845,
+    growthBonusSeconds: 0,
+    healthPercent: 75,
+    zumbaCompletedDate: undefined
+  });
+
+  const cancelled = cancelZumbaTimer(active);
+  assert.equal(cancelled.zumbaTimerRemainingSeconds, 0);
+  assert.equal(cancelled.growthBonusSeconds, 0);
+  assert.equal(cancelled.healthPercent, 75);
+  assert.equal(cancelled.zumbaCompletedDate, undefined);
+
+  // Calling again when already 0 returns same reference cleanly
+  assert.equal(cancelZumbaTimer(cancelled), cancelled);
+});

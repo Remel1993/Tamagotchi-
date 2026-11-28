@@ -41,6 +41,53 @@ export type SimulationEvent =
 export const EIGHT_HOURS_SECONDS = 8 * 3600;
 export const ZUMBA_SESSION_SECONDS = 20 * 60;
 
+function parseDateStringUtcMs(dateStr: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+}
+
+export function getCalendarDaysBetween(fromDateStr: string, toDateStr: string): number | null {
+  const fromMs = parseDateStringUtcMs(fromDateStr);
+  const toMs = parseDateStringUtcMs(toDateStr);
+  if (fromMs === null || toMs === null) return null;
+  return Math.round((toMs - fromMs) / 86400000);
+}
+
+export function calculateNextZumbaStreak(
+  prevZumba: TamagotchiState['zumbaData'] | undefined,
+  todayStr: string
+): number {
+  const prevStreak = prevZumba?.currentStreakDays || 0;
+  const lastDate = prevZumba?.lastZumbaDate || '';
+  if (!lastDate) return 1;
+  if (lastDate === todayStr) return Math.max(1, prevStreak);
+  const diff = getCalendarDaysBetween(lastDate, todayStr);
+  if (diff === 1) return prevStreak + 1;
+  return 1;
+}
+
+export function syncVeteranAchievement(
+  achievements: TamagotchiState['achievements'] | undefined,
+  stage: EvolutionStage,
+  healthPercent: number
+): TamagotchiState['achievements'] {
+  const list = achievements && achievements.length > 0 ? achievements : generateInitialAchievements();
+  if (stage !== EvolutionStage.ADULT_CHICK) {
+    return list;
+  }
+  return list.map((a) => {
+    if (a.id === 'veteran_7_days') {
+      return {
+        ...a,
+        current: 7,
+        unlocked: a.unlocked || healthPercent >= 80
+      };
+    }
+    return a;
+  });
+}
+
 export function createInitialAccumulators(): SimulationAccumulators {
   return {
     hungerSec: 0,
@@ -156,12 +203,18 @@ export function stepSimulationTick(
   // 0. Midnight rollover check if app remains open across days
   if (updated.lastQuestResetDate !== options.todayStr) {
     const prevHabits = updated.ownerHabits || getInitialOwnerHabits();
+    const daysSinceZumba = updated.zumbaData?.lastZumbaDate
+      ? getCalendarDaysBetween(updated.zumbaData.lastZumbaDate, options.todayStr)
+      : null;
     updated.quests = generateDailyQuests();
     updated.lastQuestResetDate = options.todayStr;
     updated.zumbaData = {
       ...updated.zumbaData,
       todayMinutesCompleted: 0,
-      lastZumbaDate: options.todayStr
+      currentStreakDays:
+        daysSinceZumba !== null && daysSinceZumba <= 1
+          ? updated.zumbaData.currentStreakDays
+          : 0
     };
     updated.ownerHabits = {
       ...prevHabits,
@@ -212,10 +265,12 @@ export function stepSimulationTick(
       updated.happyHearts = 4;
       updated.hungryHearts = Math.max(3, updated.hungryHearts);
       updated.discipline = Math.min(100, (updated.discipline ?? 0) + 20);
+      const nextStreak = calculateNextZumbaStreak(updated.zumbaData, options.todayStr);
       updated.zumbaCompletedDate = options.todayStr;
       updated.zumbaData = {
         ...updated.zumbaData,
         todayMinutesCompleted: (updated.zumbaData?.todayMinutesCompleted || 0) + 20,
+        currentStreakDays: nextStreak,
         totalMinutesEver: (updated.zumbaData?.totalMinutesEver || 0) + 20,
         totalCaloriesBurned: (updated.zumbaData?.totalCaloriesBurned || 0) + 190,
         lastZumbaDate: options.todayStr
@@ -284,14 +339,12 @@ export function stepSimulationTick(
   }
 
   // Update veteran_7_days achievement
-  if (updated.achievements && updated.stage === EvolutionStage.ADULT_CHICK) {
-    updated.achievements = updated.achievements.map((a) => {
-      if (a.id === 'veteran_7_days') {
-        const unlocked = a.unlocked || updated.healthPercent >= 80;
-        return { ...a, current: 7, unlocked };
-      }
-      return a;
-    });
+  if (updated.stage === EvolutionStage.ADULT_CHICK) {
+    updated.achievements = syncVeteranAchievement(
+      updated.achievements,
+      updated.stage,
+      updated.healthPercent
+    );
   }
 
   // 4. Accumulator-based vital stats decay (works accurately at any speed multiplier)
@@ -454,9 +507,9 @@ export function stepSimulationTick(
   // 8. Death check
   if (currentHp <= 0) {
     let reason: NonNullable<TamagotchiState['deathReason']> = 'depression';
-    if (completedQuests === 0 && isEgg) {
-      reason = 'quest_neglect';
-    } else if (updated.hungryHearts === 0 && !isEgg) {
+    if (isEgg) {
+      reason = updated.isSick ? 'sickness' : 'quest_neglect';
+    } else if (updated.hungryHearts === 0) {
       reason = 'hunger';
     } else if (updated.isSick) {
       reason = 'sickness';
@@ -518,11 +571,22 @@ export function advanceHours(
     }
   }
 
+  const daysSinceZumba = state.zumbaData?.lastZumbaDate
+    ? getCalendarDaysBetween(state.zumbaData.lastZumbaDate, simTodayStr)
+    : null;
+
+  const nextStage = Math.max(state.stage, newCalculatedStage);
+  const nextImmunity =
+    typeof state.immunityUntilElapsedSeconds === 'number' &&
+    state.immunityUntilElapsedSeconds <= newElapsed
+      ? undefined
+      : state.immunityUntilElapsedSeconds;
+
   const updatedState: TamagotchiState = {
     ...state,
     elapsedSeconds: newElapsed,
     ageDays: calculatedAgeDays,
-    stage: Math.max(state.stage, newCalculatedStage),
+    stage: nextStage,
     healthPercent: newHp,
     hungryHearts: isEgg ? 4 : Math.max(0, state.hungryHearts - Math.max(1, Math.floor(hours / 4))),
     happyHearts: isEgg ? 4 : Math.max(0, state.happyHearts - Math.max(1, Math.floor(hours / 6))),
@@ -530,8 +594,10 @@ export function advanceHours(
     isSleeping: nextIsSleeping,
     lightsOn: nextLightsOn,
     sleepStartSeconds: nextSleepStart,
+    immunityUntilElapsedSeconds: nextImmunity,
     needsAttention: hours >= 6,
     lowestHealthRecorded: Math.min(state.lowestHealthRecorded ?? 100, newHp),
+    achievements: syncVeteranAchievement(state.achievements, nextStage, newHp),
     ...(crossedSimulatedDay
       ? {
           quests: generateDailyQuests(),
@@ -539,7 +605,10 @@ export function advanceHours(
           zumbaData: {
             ...state.zumbaData,
             todayMinutesCompleted: 0,
-            lastZumbaDate: simTodayStr
+            currentStreakDays:
+              daysSinceZumba !== null && daysSinceZumba <= 1
+                ? state.zumbaData.currentStreakDays
+                : 0
           },
           ownerHabits: {
             ...prevHabits,
@@ -576,7 +645,11 @@ export function advanceHours(
   }
 
   if (newHp <= 0) {
-    const deathResult = finalizeDeath(updatedState, isEgg ? 'quest_neglect' : 'hunger', nowTimestamp);
+    const deathResult = finalizeDeath(
+      updatedState,
+      isEgg ? (updatedState.isSick ? 'sickness' : 'quest_neglect') : 'hunger',
+      nowTimestamp
+    );
     return {
       nextState: deathResult.nextState,
       events: [...events, ...deathResult.events]
@@ -597,6 +670,148 @@ export function advanceHours(
 }
 
 /**
+ * Sleep-aware, egg-aware, and immunity-aware offline catch-up applied on app load.
+ */
+export function applyOfflineCatchUp(
+  state: TamagotchiState,
+  offlineSeconds: number,
+  nowTimestamp = Date.now()
+): {
+  nextState: TamagotchiState;
+  graveyardRecord: Omit<GraveyardRecord, 'id' | 'flowersPlaced'> | null;
+} {
+  if (state.isDead || offlineSeconds <= 30) {
+    return { nextState: state, graveyardRecord: null };
+  }
+
+  const prevElapsed = state.elapsedSeconds || 0;
+  const nextElapsed = prevElapsed + offlineSeconds;
+  const totalEffective = nextElapsed + (state.growthBonusSeconds || 0);
+  const nextAgeDays = Math.min(7, Math.floor(totalEffective / SECONDS_PER_DAY) + 1);
+  const nextStage = Math.max(state.stage, calculateStageForSeconds(totalEffective));
+  const isEgg = state.species !== 'dog' && nextStage < EvolutionStage.BABY_CHICK;
+
+  let nextIsSleeping = state.isSleeping;
+  let nextLightsOn = state.lightsOn;
+  let nextSleepStart = state.sleepStartSeconds;
+  let sleepingSecs = 0;
+
+  if (state.isSleeping || !state.lightsOn) {
+    const startSec = state.sleepStartSeconds ?? prevElapsed;
+    const remainingSleep = Math.max(0, EIGHT_HOURS_SECONDS - (prevElapsed - startSec));
+    sleepingSecs = Math.min(offlineSeconds, remainingSleep);
+    if (sleepingSecs >= remainingSleep) {
+      nextIsSleeping = false;
+      nextLightsOn = true;
+      nextSleepStart = undefined;
+    } else {
+      nextSleepStart = startSec;
+    }
+  }
+
+  const awakeSecs = Math.max(0, offlineSeconds - sleepingSecs);
+  const awakeHours = awakeSecs / 3600;
+  const sleepingHours = sleepingSecs / 3600;
+
+  let nextHungry = isEgg ? 4 : state.hungryHearts;
+  let nextHappy = isEgg ? 4 : state.happyHearts;
+  let nextPoop = isEgg ? 0 : state.poopCount;
+
+  if (!isEgg && awakeHours > 0) {
+    nextHungry = Math.max(0, nextHungry - Math.floor(awakeHours / 2));
+    nextHappy = Math.max(0, nextHappy - Math.floor(awakeHours / 2.5));
+    nextPoop = Math.min(4, nextPoop + Math.floor(awakeHours / 3));
+  }
+
+  let currentHp = typeof state.healthPercent === 'number' ? state.healthPercent : 100;
+
+  // Sleeping recovery or reduced decay during sleep window
+  if (sleepingSecs > 0) {
+    if (!state.lightsOn && state.poopCount === 0 && !state.isSick) {
+      currentHp = Math.min(100, currentHp + 0.02 * sleepingSecs);
+    } else {
+      currentHp = Math.max(0, currentHp - (40 / 24) * sleepingHours * 0.25);
+    }
+  }
+
+  // Awake baseline decay + neglect penalties
+  if (awakeHours > 0) {
+    const baselineAwakeLoss = (40 / 24) * awakeHours;
+    let neglectPenalty = 0;
+    if (!isEgg) {
+      if (nextHungry === 0) neglectPenalty += awakeHours * 1.5;
+      if (nextHappy === 0) neglectPenalty += awakeHours * 1.0;
+      if (nextPoop >= 3) neglectPenalty += awakeHours * 1.5;
+    }
+    if (state.isSick) neglectPenalty += awakeHours * 2.5;
+    currentHp = Math.max(0, currentHp - (baselineAwakeLoss + neglectPenalty));
+  }
+
+  const newHp = Math.round(currentHp);
+  const nextLowest = Math.min(state.lowestHealthRecorded ?? 100, newHp);
+  const nextImmunity =
+    typeof state.immunityUntilElapsedSeconds === 'number' &&
+    state.immunityUntilElapsedSeconds <= nextElapsed
+      ? undefined
+      : state.immunityUntilElapsedSeconds;
+
+  const updated: TamagotchiState = {
+    ...state,
+    elapsedSeconds: nextElapsed,
+    ageDays: nextAgeDays,
+    stage: nextStage,
+    healthPercent: newHp,
+    hungryHearts: nextHungry,
+    happyHearts: nextHappy,
+    poopCount: nextPoop,
+    isSleeping: nextIsSleeping,
+    lightsOn: nextLightsOn,
+    sleepStartSeconds: nextSleepStart,
+    immunityUntilElapsedSeconds: nextImmunity,
+    lowestHealthRecorded: nextLowest,
+    achievements: applyBrinkOfAbyssUnlock(
+      syncVeteranAchievement(state.achievements, nextStage, newHp),
+      newHp,
+      nextLowest
+    )
+  };
+
+  if (newHp <= 0) {
+    const reason: NonNullable<TamagotchiState['deathReason']> = isEgg
+      ? updated.isSick
+        ? 'sickness'
+        : 'quest_neglect'
+      : updated.hungryHearts === 0
+      ? 'hunger'
+      : updated.isSick
+      ? 'sickness'
+      : updated.poopCount >= 4
+      ? 'poop_neglect'
+      : 'depression';
+
+    const record = buildGraveyardPayload(updated, reason, new Date(nowTimestamp));
+    const deadState: TamagotchiState = {
+      ...updated,
+      isDead: true,
+      healthPercent: 0,
+      stage: EvolutionStage.DEAD,
+      deathReason: reason,
+      deathTime: nowTimestamp,
+      needsAttention: false,
+      zumbaTimerRemainingSeconds: 0
+    };
+    return { nextState: deadState, graveyardRecord: record };
+  }
+
+  updated.needsAttention =
+    (!isEgg && (nextHungry === 0 || nextHappy === 0 || nextPoop >= 2)) ||
+    updated.isSick ||
+    newHp < 35;
+
+  return { nextState: updated, graveyardRecord: null };
+}
+
+/**
  * Unlocks 'brink_of_abyss' when a pet recovers back to 100% HP after dropping below 20%.
  */
 export function applyBrinkOfAbyssUnlock(
@@ -612,3 +827,17 @@ export function applyBrinkOfAbyssUnlock(
     a.id === 'brink_of_abyss' ? { ...a, current: 1, unlocked: true } : a
   );
 }
+
+/**
+ * Cancels an active 20-minute Zumba timer without granting uncompleted completion bonuses.
+ */
+export function cancelZumbaTimer(state: TamagotchiState): TamagotchiState {
+  if (!state.zumbaTimerRemainingSeconds || state.zumbaTimerRemainingSeconds <= 0) {
+    return state;
+  }
+  return {
+    ...state,
+    zumbaTimerRemainingSeconds: 0
+  };
+}
+

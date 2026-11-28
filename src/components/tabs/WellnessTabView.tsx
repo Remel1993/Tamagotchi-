@@ -8,21 +8,30 @@ import {
   Play,
   Pill,
   Plus,
-  RotateCcw,
   Sun,
   Volume2,
-  VolumeX
+  VolumeX,
+  X
 } from 'lucide-react';
 import { OwnerHabitsState, TamagotchiState } from '../../types/tamagotchi';
 import { getSimulatedDate, getTodayDateString } from '../../services/storage';
 import { haptics } from '../../services/haptics';
 import { soundManager } from '../../services/soundEffects';
+import {
+  createInitialStopwatch,
+  getDanceMoveIndexForSeconds,
+  getStopwatchElapsedSeconds,
+  pauseStopwatch,
+  startStopwatch,
+  ZumbaStopwatchState
+} from '../../services/zumbaTimer';
 
 interface WellnessTabViewProps {
   petState: TamagotchiState;
   isZumbaMusicPlaying: boolean;
   onToggleZumbaMusic: () => void;
   onDirectZumba: () => void;
+  onCancelZumba: () => void;
   onManualZumbaComplete: (minutes: number, calories: number) => void;
   onDrinkWater: () => void;
   onTakePills: () => void;
@@ -42,15 +51,19 @@ export const WellnessTabView: React.FC<WellnessTabViewProps> = ({
   isZumbaMusicPlaying,
   onToggleZumbaMusic,
   onDirectZumba,
+  onCancelZumba,
   onManualZumbaComplete,
   onDrinkWater,
   onTakePills,
   onCompleteSleepRoutine
 }) => {
   const [selectedGoal, setSelectedGoal] = useState<number>(20);
-  const [isWorkoutActive, setIsWorkoutActive] = useState<boolean>(false);
-  const [secondsElapsed, setSecondsElapsed] = useState<number>(0);
-  const [currentMoveIdx, setCurrentMoveIdx] = useState<number>(0);
+  const [stopwatch, setStopwatch] = useState<ZumbaStopwatchState>(createInitialStopwatch);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const isWorkoutActive = stopwatch.isRunning;
+  const secondsElapsed = getStopwatchElapsedSeconds(stopwatch, nowMs);
+  const currentMoveIdx = getDanceMoveIndexForSeconds(secondsElapsed, DANCE_MOVES.length, 12);
 
   const todayStr = getTodayDateString(getSimulatedDate(petState));
   const isZumbaDoneToday = petState.zumbaCompletedDate === todayStr;
@@ -58,18 +71,20 @@ export const WellnessTabView: React.FC<WellnessTabViewProps> = ({
 
   useEffect(() => {
     if (!isWorkoutActive) return;
+    setNowMs(Date.now());
     const interval = window.setInterval(() => {
-      setSecondsElapsed((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [isWorkoutActive]);
-
-  useEffect(() => {
-    if (!isWorkoutActive) return;
-    const moveInterval = window.setInterval(() => {
-      setCurrentMoveIdx((prev) => (prev + 1) % DANCE_MOVES.length);
-    }, 12000);
-    return () => window.clearInterval(moveInterval);
+      setNowMs(Date.now());
+    }, 500);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [isWorkoutActive]);
 
   const caloriesBurned = Math.round((secondsElapsed / 60) * 8.5);
@@ -136,27 +151,41 @@ export const WellnessTabView: React.FC<WellnessTabViewProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onDirectZumba}
-            disabled={isZumbaDoneToday || petState.isDead}
-            className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0 ${
-              isZumbaDoneToday
-                ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                : globalTimerRemaining > 0
-                ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
-                : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-            }`}
-          >
-            <Flame className="w-4 h-4" />
-            <span>
-              {isZumbaDoneToday
-                ? 'Completada hoy'
-                : globalTimerRemaining > 0
-                ? `${Math.floor(globalTimerRemaining / 60)}:${String(globalTimerRemaining % 60).padStart(2, '0')}`
-                : 'Iniciar 20 min'}
-            </span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onDirectZumba}
+              disabled={isZumbaDoneToday || petState.isDead}
+              className={`min-h-[44px] px-4 py-2 rounded-2xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0 ${
+                isZumbaDoneToday
+                  ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                  : globalTimerRemaining > 0
+                  ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                  : 'bg-amber-400 hover:bg-amber-300 text-slate-950'
+              }`}
+            >
+              <Flame className="w-4 h-4" />
+              <span>
+                {isZumbaDoneToday
+                  ? 'Completada hoy'
+                  : globalTimerRemaining > 0
+                  ? `${Math.floor(globalTimerRemaining / 60)}:${String(globalTimerRemaining % 60).padStart(2, '0')}`
+                  : 'Iniciar 20 min'}
+              </span>
+            </button>
+
+            {globalTimerRemaining > 0 && !isZumbaDoneToday && (
+              <button
+                type="button"
+                onClick={onCancelZumba}
+                aria-label="Quitar baile en progreso"
+                className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all shrink-0"
+              >
+                <X className="w-4 h-4" />
+                <span>Quitar</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Guided Interactive Dance Player */}
@@ -223,8 +252,12 @@ export const WellnessTabView: React.FC<WellnessTabViewProps> = ({
               onClick={() => {
                 haptics.confirm();
                 soundManager.playSelect();
+                const currentNow = Date.now();
                 const nextActive = !isWorkoutActive;
-                setIsWorkoutActive(nextActive);
+                setNowMs(currentNow);
+                setStopwatch((prev) =>
+                  nextActive ? startStopwatch(prev, currentNow) : pauseStopwatch(prev, currentNow)
+                );
                 if (nextActive && !isZumbaMusicPlaying) {
                   onToggleZumbaMusic();
                 } else if (!nextActive && isZumbaMusicPlaying) {
@@ -243,21 +276,24 @@ export const WellnessTabView: React.FC<WellnessTabViewProps> = ({
                   type="button"
                   onClick={() => {
                     haptics.cancel();
-                    setIsWorkoutActive(false);
-                    setSecondsElapsed(0);
+                    soundManager.playCancel();
+                    setStopwatch(createInitialStopwatch());
+                    if (isZumbaMusicPlaying) {
+                      onToggleZumbaMusic();
+                    }
                   }}
-                  aria-label="Reiniciar cronómetro de Zumba"
-                  className="min-w-[48px] min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center cursor-pointer active:scale-95"
+                  aria-label="Quitar baile guiado"
+                  className="min-h-[48px] px-3.5 py-2 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
                 >
-                  <RotateCcw className="w-4 h-4" />
+                  <X className="w-4 h-4" />
+                  <span>Quitar</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     const mins = Math.max(1, Math.ceil(secondsElapsed / 60));
                     const cals = Math.max(8, caloriesBurned);
-                    setIsWorkoutActive(false);
-                    setSecondsElapsed(0);
+                    setStopwatch(createInitialStopwatch());
                     onManualZumbaComplete(mins, cals);
                   }}
                   className="min-h-[48px] px-4 py-2 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold cursor-pointer active:scale-95"

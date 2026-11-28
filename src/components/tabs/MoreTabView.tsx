@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   Bell,
   BookOpen,
@@ -10,6 +11,8 @@ import {
   FastForward,
   Home,
   Plus,
+  Settings2,
+  ShieldCheck,
   Smartphone,
   Sun,
   Vibrate,
@@ -19,6 +22,7 @@ import {
 import { DayNightTimeOfDay, TamagotchiState } from '../../types/tamagotchi';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { haptics } from '../../services/haptics';
+import { ClockMode, formatClockTime } from '../../services/clock';
 import { getDayNightTimeOfDay, getTimeUntilNextStage } from '../../services/storage';
 
 interface MoreTabViewProps {
@@ -28,8 +32,14 @@ interface MoreTabViewProps {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   activeTimeOfDay: DayNightTimeOfDay;
+  clockDate: Date;
+  clockUse24Hour: boolean;
+  clockMode: ClockMode;
   simulatedDate: Date;
+  onOpenClock: () => void;
+  onOpenBackup: () => void;
   onOpenNewPet: () => void;
+  onOpenManagePets: () => void;
   onOpenGraveyard: () => void;
   onOpenNotifications: () => void;
   onOpenManual: () => void;
@@ -50,8 +60,14 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
   soundEnabled,
   hapticsEnabled,
   activeTimeOfDay,
+  clockDate,
+  clockUse24Hour,
+  clockMode,
   simulatedDate,
+  onOpenClock,
+  onOpenBackup,
   onOpenNewPet,
+  onOpenManagePets,
   onOpenGraveyard,
   onOpenNotifications,
   onOpenManual,
@@ -67,6 +83,11 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showSimTools, setShowSimTools] = useState(false);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
+
+  const isNativeApk = typeof window !== 'undefined' && Capacitor.isNativePlatform();
+  const isDevMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('dev') === '1';
 
   const timeLabels: Record<DayNightTimeOfDay, string> = {
     dawn: 'Amanecer',
@@ -114,6 +135,26 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
             <div className="text-sm font-semibold text-slate-100">Adoptar Nueva Mascota</div>
             <div className="text-xs text-slate-400">
               Pollito o Perrito · {petSlotsCount} {petSlotsCount === 1 ? 'activa' : 'activas'}
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            onOpenManagePets();
+          }}
+          className="w-full min-h-[60px] px-4 py-3 flex items-center gap-3 hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+        >
+          <span className="w-10 h-10 rounded-full bg-cyan-500/15 text-cyan-300 flex items-center justify-center shrink-0">
+            <Settings2 className="w-5 h-5" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-slate-100">Administrar Mascotas</div>
+            <div className="text-xs text-slate-400 tabular-nums">
+              Renombrar, cambiar o eliminar · {petSlotsCount} {petSlotsCount === 1 ? 'guardada' : 'guardadas'}
             </div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
@@ -171,6 +212,24 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
           <div className="flex-1 min-w-0">
             <div className="text-sm font-semibold text-slate-100">Manual del Cuidador</div>
             <div className="text-xs text-slate-400">Ciclo de 7 días, botones A/B/C y minijuegos</div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            onOpenBackup();
+          }}
+          className="w-full min-h-[60px] px-4 py-3 flex items-center gap-3 hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+        >
+          <span className="w-10 h-10 rounded-full bg-emerald-500/15 text-emerald-300 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-5 h-5" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-semibold text-slate-100">Respaldo de Datos</div>
+            <div className="text-xs text-slate-400">Exportar o restaurar tus mascotas y cementerio</div>
           </div>
           <ChevronRight className="w-5 h-5 text-slate-500 shrink-0" />
         </button>
@@ -236,6 +295,29 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
 
         <button
           type="button"
+          onClick={() => {
+            haptics.tap();
+            onOpenClock();
+          }}
+          className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-full bg-cyan-500/15 text-cyan-300 flex items-center justify-center shrink-0">
+              <Clock className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-100">Reloj en Tiempo Real</div>
+              <div className="text-xs text-slate-400 font-mono tabular-nums truncate">
+                {formatClockTime(clockDate, { use24Hour: clockUse24Hour, includeSeconds: true })} ·{' '}
+                {clockMode === 'custom' ? 'Hora ajustada' : 'Hora local'}
+              </div>
+            </div>
+          </div>
+          <span className="text-xs font-semibold text-cyan-300 shrink-0">Ajustar</span>
+        </button>
+
+        <button
+          type="button"
           onClick={onCycleTimeOfDay}
           className="w-full min-h-[60px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-800/60 transition-colors cursor-pointer text-left"
         >
@@ -251,8 +333,8 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
           <span className="text-xs font-semibold text-amber-300">Cambiar</span>
         </button>
 
-        {/* Discreet Android PWA Install Row */}
-        {!isInstalled && (
+        {/* Discreet Android PWA Install Row (hidden inside native APK) */}
+        {!isInstalled && !isNativeApk && (
           <div className="px-4 py-3 space-y-2">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -304,7 +386,8 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
         )}
       </section>
 
-      {/* Expandable Simulation Tools & Simulated Clock */}
+      {/* Expandable Simulation Tools (Hidden in production, available only with ?dev=1) */}
+      {isDevMode && (
       <section aria-label="Herramientas de simulación" className="bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden">
         <button
           type="button"
@@ -446,6 +529,7 @@ export const MoreTabView: React.FC<MoreTabViewProps> = ({
           );
         })()}
       </section>
+      )}
     </div>
   );
 };

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Sparkles, Check } from 'lucide-react';
-import { PetSpecies } from '../types/tamagotchi';
+import { OwnerGender, PetSpecies } from '../types/tamagotchi';
 import { soundManager } from '../services/soundEffects';
 import { haptics } from '../services/haptics';
 import { BottomSheet } from './BottomSheet';
@@ -9,7 +9,7 @@ import { BottomSheet } from './BottomSheet';
 interface NewPetModalProps {
   currentGeneration: number;
   onClose: () => void;
-  onConfirmHatch: (petName: string, species: PetSpecies) => void;
+  onConfirmHatch: (petName: string, species: PetSpecies, ownerGender: OwnerGender) => void;
 }
 
 const CHICK_NAME_SUGGESTIONS = [
@@ -42,6 +42,8 @@ export const NewPetModal: React.FC<NewPetModalProps> = ({
   onConfirmHatch
 }) => {
   const [species, setSpecies] = useState<PetSpecies>('chick');
+  const [ownerGender, setOwnerGender] = useState<OwnerGender | null>(null);
+  const [genderError, setGenderError] = useState<string | null>(null);
   const [petName, setPetName] = useState<string>('Piolín');
 
   const handleSpeciesChange = (newSpecies: PetSpecies) => {
@@ -55,15 +57,28 @@ export const NewPetModal: React.FC<NewPetModalProps> = ({
     }
   };
 
+  const handleGenderChange = (gender: OwnerGender) => {
+    haptics.tap();
+    soundManager.playSelect();
+    setOwnerGender(gender);
+    if (genderError) setGenderError(null);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ownerGender) {
+      haptics.alert();
+      soundManager.playRefuse();
+      setGenderError('Selecciona si eres mujer u hombre para personalizar sus diálogos.');
+      return;
+    }
     haptics.success();
     soundManager.playHappy();
     const defaultName =
       species === 'dog'
         ? `Perrito G${currentGeneration + 1}`
         : `Tamatchi G${currentGeneration + 1}`;
-    onConfirmHatch(petName.trim() || defaultName, species);
+    onConfirmHatch(petName.trim() || defaultName, species, ownerGender);
   };
 
   const currentSuggestions = species === 'dog' ? DOG_NAME_SUGGESTIONS : CHICK_NAME_SUGGESTIONS;
@@ -140,9 +155,49 @@ export const NewPetModal: React.FC<NewPetModalProps> = ({
           </span>
         </div>
 
+        <div className="space-y-2">
+          <span className="text-xs font-bold text-slate-300 block">
+            2. ¿Quién lo va a cuidar? (Personaliza sus diálogos):
+          </span>
+          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Género del cuidador">
+            <button
+              type="button"
+              onClick={() => handleGenderChange('female')}
+              aria-pressed={ownerGender === 'female'}
+              className={`relative min-h-[54px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                ownerGender === 'female'
+                  ? 'bg-pink-500/20 border-pink-400 text-pink-200 font-bold shadow-md shadow-pink-500/15'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <span className="text-xl">👩</span>
+              <span className="text-xs font-bold">Soy Mujer</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleGenderChange('male')}
+              aria-pressed={ownerGender === 'male'}
+              className={`relative min-h-[54px] flex items-center justify-center gap-2 px-3 py-2.5 rounded-2xl border-2 transition-all cursor-pointer ${
+                ownerGender === 'male'
+                  ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200 font-bold shadow-md shadow-cyan-500/15'
+                  : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              <span className="text-xl">👨</span>
+              <span className="text-xs font-bold">Soy Hombre</span>
+            </button>
+          </div>
+          {genderError && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-300">
+              {genderError}
+            </p>
+          )}
+        </div>
+
         <div className="space-y-1.5">
           <label htmlFor="new-pet-name" className="text-xs font-bold text-slate-300 block">
-            2. Nombre de tu nueva mascota:
+            3. Nombre de tu nueva mascota:
           </label>
           <input
             id="new-pet-name"

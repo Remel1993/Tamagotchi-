@@ -2,6 +2,7 @@ import {
   EvolutionStage,
   TamagotchiState,
   PetSpecies,
+  OwnerGender,
   StageConfig,
   GraveyardRecord,
   DailyQuest,
@@ -10,6 +11,7 @@ import {
   OwnerHabitsState,
   DayNightTimeOfDay
 } from '../types/tamagotchi';
+import { applyOfflineCatchUp, getCalendarDaysBetween } from './simulation';
 
 export const SECONDS_PER_DAY = 86400; // 24 hours
 
@@ -377,8 +379,8 @@ export function generateInitialAchievements(): Achievement[] {
 const INITIAL_ZUMBA_STATE: ZumbaSessionState = {
   dailyTargetMinutes: 20,
   todayMinutesCompleted: 0,
-  currentStreakDays: 1,
-  lastZumbaDate: getTodayDateString(),
+  currentStreakDays: 0,
+  lastZumbaDate: '',
   totalMinutesEver: 0,
   totalCaloriesBurned: 0
 };
@@ -517,12 +519,18 @@ export function loadSavedState(): TamagotchiState {
       let zumbaData = parsed.zumbaData || INITIAL_ZUMBA_STATE;
 
       if (lastQuestResetDate !== today) {
+        const daysSinceZumba = zumbaData?.lastZumbaDate
+          ? getCalendarDaysBetween(zumbaData.lastZumbaDate, today)
+          : null;
         quests = generateDailyQuests();
         lastQuestResetDate = today;
         zumbaData = {
           ...zumbaData,
           todayMinutesCompleted: 0,
-          lastZumbaDate: today
+          currentStreakDays:
+            daysSinceZumba !== null && daysSinceZumba <= 1
+              ? zumbaData.currentStreakDays || 0
+              : 0
         };
       }
 
@@ -535,81 +543,15 @@ export function loadSavedState(): TamagotchiState {
         zumbaData
       };
 
-      // --- OFFLINE TIME CATCH-UP & 6-HOUR / 24-HOUR HEALTH DECAY ---
+      // --- OFFLINE TIME CATCH-UP (Sleep, Egg & Immunity Aware) ---
       if (!state.isDead && parsed.lastSavedTimestamp) {
         const now = Date.now();
         const offlineSeconds = Math.max(0, Math.floor((now - parsed.lastSavedTimestamp) / 1000));
-        
         if (offlineSeconds > 30) {
-          // Add elapsed time to life counter
-          state.elapsedSeconds = (state.elapsedSeconds || 0) + offlineSeconds;
-          const totalEffective = state.elapsedSeconds + (state.growthBonusSeconds || 0);
-          state.ageDays = Math.min(7, Math.floor(totalEffective / SECONDS_PER_DAY) + 1);
-          state.stage = Math.max(state.stage, calculateStageForSeconds(totalEffective));
-
-          const offlineHours = offlineSeconds / 3600;
-
-          // 1. Natural Health Decay: In 6 hours -> -25% HP, in 24 hours -> -100% HP
-          const baselineHpLoss = (offlineHours / 24) * 100;
-
-          // 2. Hunger decay: drops 1 heart every 2 hours
-          const hungerDrop = Math.floor(offlineHours / 2);
-          state.hungryHearts = Math.max(0, state.hungryHearts - hungerDrop);
-
-          // 3. Happiness decay: drops 1 heart every 2.5 hours
-          const happyDrop = Math.floor(offlineHours / 2.5);
-          state.happyHearts = Math.max(0, state.happyHearts - happyDrop);
-
-          // 4. Poop accumulation: 1 poop every 3 hours up to 4
-          const poopGain = Math.floor(offlineHours / 3);
-          state.poopCount = Math.min(4, state.poopCount + poopGain);
-
-          // 5. Neglect penalties on health
-          let neglectPenalty = 0;
-          if (state.hungryHearts === 0) neglectPenalty += offlineHours * 1.5;
-          if (state.happyHearts === 0) neglectPenalty += offlineHours * 1.0;
-          if (state.poopCount >= 3) neglectPenalty += offlineHours * 1.5;
-          if (state.isSick) neglectPenalty += offlineHours * 2.5;
-
-          const totalHpLoss = Math.round(baselineHpLoss + neglectPenalty);
-          const currentHp = typeof state.healthPercent === 'number' ? state.healthPercent : 100;
-          const newHp = Math.max(0, currentHp - totalHpLoss);
-          state.healthPercent = newHp;
-
-          // If health reached 0 due to 24h absence or severe neglect, mark as dead
-          if (newHp <= 0) {
-            const stageBeforeDeath = state.stage;
-            state.isDead = true;
-            state.healthPercent = 0;
-            state.stage = EvolutionStage.DEAD;
-            state.deathReason = state.hungryHearts === 0 ? 'hunger' : 'quest_neglect';
-            state.deathTime = now;
-            state.needsAttention = false;
-            state.zumbaTimerRemainingSeconds = 0;
-
-            // Auto record death in Graveyard using the stage reached before death
-            addGraveyardRecord({
-              name: state.name,
-              species: state.species,
-              generation: state.generation,
-              stageReached: stageBeforeDeath,
-              stageName: getStageConfig(stageBeforeDeath, state.species)?.name || 'Mascota',
-              ageDays: state.ageDays,
-              totalTimeAliveSeconds: state.elapsedSeconds,
-              deathReason: state.deathReason,
-              deathReasonText: 'Falleció por inasistencia prolongada (+24 horas sin cuidados ni calor)',
-              deathDate: new Date().toLocaleDateString('es-ES', {
-                year: 'numeric',
-                month: 'short',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-              }),
-              epitaph: 'Un compañero que recordaremos siempre. ¡Cuida a la próxima generación!',
-              zumbaMinutesLogged: state.zumbaData?.totalMinutesEver || 0
-            });
-          } else {
-            state.needsAttention = state.hungryHearts === 0 || state.happyHearts === 0 || state.poopCount >= 2 || newHp < 35;
+          const catchUp = applyOfflineCatchUp(state, offlineSeconds, now);
+          state = catchUp.nextState;
+          if (catchUp.graveyardRecord) {
+            addGraveyardRecord(catchUp.graveyardRecord);
           }
         }
       }
@@ -703,11 +645,19 @@ export function placeFlowersOnGrave(graveId: string): GraveyardRecord[] {
   return updated;
 }
 
+export function deleteGraveyardRecord(graveId: string): GraveyardRecord[] {
+  const records = loadGraveyard();
+  const updated = records.filter((r) => r.id !== graveId);
+  saveGraveyard(updated);
+  return updated;
+}
+
 export function resetToNewEgg(
   customName = 'Piolín',
   nextGeneration = 1,
   preservedAchievements?: Achievement[],
-  species: PetSpecies = 'chick'
+  species: PetSpecies = 'chick',
+  ownerGender?: OwnerGender
 ): TamagotchiState {
   const today = getTodayDateString();
   const petId = `pet_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
@@ -715,6 +665,7 @@ export function resetToNewEgg(
     ...INITIAL_TAMAGOTCHI_STATE,
     id: petId,
     species: species || 'chick',
+    ownerGender,
     name: customName.trim() || (species === 'dog' ? `Perrito G${nextGeneration}` : `Tamatchi G${nextGeneration}`),
     generation: nextGeneration,
     stage: EvolutionStage.EGG_INCUBATING,

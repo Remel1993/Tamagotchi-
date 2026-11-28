@@ -1,10 +1,13 @@
 /**
- * Duolingo-style push notifications and browser tab alerts service.
- * Supports HTML5 Web Notifications API, animated Favicon, dynamic tab title,
- * and sassy, funny, caring Duolingo-style reminders.
+ * Duolingo-style notifications manager.
+ * Uses Capacitor LocalNotifications on native Android APKs (fires even when closed/locked)
+ * and falls back cleanly to HTML5 Web Notifications + tab alerts in browsers.
  */
 
-import { TamagotchiState, EvolutionStage } from '../types/tamagotchi';
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { TamagotchiState } from '../types/tamagotchi';
+import { getTodayDateString } from './storage';
 
 export interface NotificationSettings {
   enabled: boolean;
@@ -14,6 +17,7 @@ export interface NotificationSettings {
 }
 
 const NOTIFICATION_SETTINGS_KEY = 'tamagotchi_notification_settings_v1';
+const SCHEDULED_REMINDER_IDS = [101, 102, 103, 104, 105];
 
 export function getNotificationSettings(): NotificationSettings {
   try {
@@ -40,12 +44,11 @@ export function saveNotificationSettings(settings: NotificationSettings) {
   }
 }
 
-// Sassy & Dramatic Duolingo-style Notification library
 export const DUOLINGO_NOTIFICATIONS = {
   hunger: [
-    { title: '🍙 ¡Piolín tiene hambre!', body: '¿Me estás ignorando por otra pestaña? Mi pancita hace ruidos 🥺 ¡Dame arrocito!', icon: '🍙' },
-    { title: '🐥 Oye... ¿y mi comida?', body: 'Las aves virtuales también necesitan comer. ¡No dejes que se vacíen mis corazones!', icon: '🍚' },
-    { title: '💔 ¡Me abandonaste!', body: '4 corazones vacíos y un pollito triste. Tarda solo 5 segundos alimentarme.', icon: '🍙' }
+    { title: '🍙 ¡Piolín tiene hambre!', body: 'Mi pancita hace ruidos 🥺 ¡Entra a darme de comer!', icon: '🍙' },
+    { title: '🐥 Oye... ¿y mi comida?', body: 'Las mascotas virtuales también necesitan comer. ¡No dejes que se vacíen mis corazones!', icon: '🍚' },
+    { title: '💔 ¡Me abandonaste!', body: 'Tengo poquitos corazones y estoy triste. Tarda solo 5 segundos alimentarme.', icon: '🍙' }
   ],
   water: [
     { title: '💧 ¡Hora de tomar Agua!', body: 'Recordatorio de tu pollito: ¡Bebe un vaso de agua ahora mismo! 🥛 Tu cuerpo y yo lo necesitamos.', icon: '💧' },
@@ -56,7 +59,7 @@ export const DUOLINGO_NOTIFICATIONS = {
     { title: '🩺 ¡Alerta de Salud!', body: 'Tu dosis diaria de pastillas/vitaminas está pendiente. ¡Márcalas para activar el escudo inmune!', icon: '💊' }
   ],
   sleep: [
-    { title: '🌙 ¡Higiene de Sueño!', body: 'Es hora de apagar pantallas y descansar. ¡Pon a dormir a tu Tamagotchi con manta térmica!', icon: '💤' },
+    { title: '🌙 ¡Higiene de Sueño!', body: 'Es hora de descansar. ¡Pon a dormir a tu Tamagotchi con manta térmica!', icon: '💤' },
     { title: '😴 Tu pollito bosteza...', body: 'Zzz... hora de apagar la luz para un sueño reparador de 8 horas.', icon: '🌙' }
   ],
   zumba: [
@@ -65,7 +68,7 @@ export const DUOLINGO_NOTIFICATIONS = {
   ],
   poop: [
     { title: '🦆 ¡Emergencia Sanitaria!', body: '¡Pío pío! Hay suciedad en mi pantalla... ¡Pásale el patito de goma antes de que enferme! 🤢', icon: '🧼' },
-    { title: '💩 ¡Alguien hizo del baño!', body: 'No me dejes viviendo entre popós. ¡Abre la pestaña y limpia!', icon: '🦆' }
+    { title: '💩 ¡Alguien hizo del baño!', body: 'No me dejes viviendo entre popós. ¡Abre la app y limpia!', icon: '🦆' }
   ],
   idle: [
     { title: '🐥 ¡Tu Tamagotchi te extraña!', body: 'Estos 7 días de vida son sagrados... ¡Entra a darme unas caricias y jugar un minijuego!', icon: '💖' },
@@ -76,7 +79,7 @@ export const DUOLINGO_NOTIFICATIONS = {
 
 class NotificationManager {
   private originalTitle: string = 'Tamagotchi Virtual Pet';
-  private titleInterval: any = null;
+  private titleInterval: ReturnType<typeof setInterval> | null = null;
   private isTabActive: boolean = true;
   private lastNotificationTimestamp: number = 0;
 
@@ -85,6 +88,10 @@ class NotificationManager {
       this.originalTitle = document.title || 'Tamagotchi Virtual Pet';
       this.initVisibilityListener();
     }
+  }
+
+  private isNativeAndroid(): boolean {
+    return typeof window !== 'undefined' && Capacitor.isNativePlatform();
   }
 
   private initVisibilityListener() {
@@ -96,9 +103,37 @@ class NotificationManager {
     });
   }
 
+  public async checkPermissionStatus(): Promise<'granted' | 'denied' | 'prompt' | 'unsupported'> {
+    if (this.isNativeAndroid()) {
+      try {
+        const res = await LocalNotifications.checkPermissions();
+        if (res.display === 'granted') return 'granted';
+        if (res.display === 'denied') return 'denied';
+        return 'prompt';
+      } catch {
+        return 'unsupported';
+      }
+    }
+
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      if (Notification.permission === 'granted') return 'granted';
+      if (Notification.permission === 'denied') return 'denied';
+      return 'prompt';
+    }
+    return 'unsupported';
+  }
+
   public async requestPermission(): Promise<boolean> {
+    if (this.isNativeAndroid()) {
+      try {
+        const res = await LocalNotifications.requestPermissions();
+        return res.display === 'granted';
+      } catch {
+        return false;
+      }
+    }
+
     if (!('Notification' in window)) {
-      console.warn('This browser does not support desktop notifications');
       return false;
     }
 
@@ -118,11 +153,31 @@ class NotificationManager {
     return typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted';
   }
 
-  public sendPushNotification(title: string, body: string, icon = '🐥') {
+  public async sendPushNotification(title: string, body: string, _icon = '🐥') {
     const settings = getNotificationSettings();
     if (!settings.enabled) return;
 
-    // 1. Web Notification
+    if (this.isNativeAndroid()) {
+      try {
+        const perm = await LocalNotifications.checkPermissions();
+        if (perm.display === 'granted') {
+          await LocalNotifications.schedule({
+            notifications: [
+              {
+                id: Math.floor(200 + (Date.now() % 100000)),
+                title,
+                body,
+                schedule: { at: new Date(Date.now() + 800) }
+              }
+            ]
+          });
+        }
+      } catch (e) {
+        console.warn('Error scheduling native notification', e);
+      }
+      return;
+    }
+
     if (this.hasPermission()) {
       try {
         const notif = new Notification(title, {
@@ -142,9 +197,123 @@ class NotificationManager {
       }
     }
 
-    // 2. Tab title animation if tab is hidden
     if (!this.isTabActive) {
       this.startTitleAnimation(title);
+    }
+  }
+
+  /**
+   * Schedules background OS reminders on Android APK so alerts fire even when closed.
+   */
+  public async syncScheduledReminders(state: TamagotchiState, clockDate: Date = new Date()) {
+    if (!this.isNativeAndroid()) return;
+    const settings = getNotificationSettings();
+
+    try {
+      await LocalNotifications.cancel({
+        notifications: SCHEDULED_REMINDER_IDS.map((id) => ({ id }))
+      });
+    } catch {
+      // Ignore if none scheduled yet
+    }
+
+    if (!settings.enabled || state.isDead) return;
+
+    try {
+      const perm = await LocalNotifications.checkPermissions();
+      if (perm.display !== 'granted') return;
+
+      const freqMs = Math.max(15, settings.frequencyMinutes || 30) * 60 * 1000;
+      const now = Date.now();
+      const todayStr = getTodayDateString(clockDate);
+      const pending: Array<{ id: number; title: string; body: string; at: Date }> = [];
+
+      // 1. Periodic pet check-in
+      const idleMsg = this.personalizeNotification(
+        DUOLINGO_NOTIFICATIONS.idle[0],
+        state.name,
+        state.species
+      );
+      pending.push({
+        id: 101,
+        title: idleMsg.title,
+        body: idleMsg.body,
+        at: new Date(now + freqMs)
+      });
+
+      // 2. Hydration reminder if < 8 glasses
+      if ((state.ownerHabits?.waterGlassesToday || 0) < 8) {
+        const waterMsg = this.personalizeNotification(
+          DUOLINGO_NOTIFICATIONS.water[0],
+          state.name,
+          state.species
+        );
+        pending.push({
+          id: 102,
+          title: waterMsg.title,
+          body: waterMsg.body,
+          at: new Date(now + Math.max(freqMs, 45 * 60 * 1000))
+        });
+      }
+
+      // 3. Pills reminder if not yet taken today
+      if (!state.ownerHabits?.pillsTakenToday || state.ownerHabits.lastPillDate !== todayStr) {
+        const pillsMsg = this.personalizeNotification(
+          DUOLINGO_NOTIFICATIONS.pills[0],
+          state.name,
+          state.species
+        );
+        pending.push({
+          id: 103,
+          title: pillsMsg.title,
+          body: pillsMsg.body,
+          at: new Date(now + 2 * 60 * 60 * 1000)
+        });
+      }
+
+      // 4. Zumba reminder if not done today
+      if (state.zumbaCompletedDate !== todayStr) {
+        const zumbaMsg = this.personalizeNotification(
+          DUOLINGO_NOTIFICATIONS.zumba[0],
+          state.name,
+          state.species
+        );
+        pending.push({
+          id: 104,
+          title: zumbaMsg.title,
+          body: zumbaMsg.body,
+          at: new Date(now + 3 * 60 * 60 * 1000)
+        });
+      }
+
+      // 5. Night sleep reminder at 21:30 according to user's clock
+      if (!state.isSleeping) {
+        const currentMins = clockDate.getHours() * 60 + clockDate.getMinutes();
+        const targetMins = 21 * 60 + 30;
+        const deltaMins = targetMins > currentMins ? targetMins - currentMins : 24 * 60 - currentMins + targetMins;
+        const sleepMsg = this.personalizeNotification(
+          DUOLINGO_NOTIFICATIONS.sleep[0],
+          state.name,
+          state.species
+        );
+        pending.push({
+          id: 105,
+          title: sleepMsg.title,
+          body: sleepMsg.body,
+          at: new Date(now + deltaMins * 60 * 1000)
+        });
+      }
+
+      await LocalNotifications.schedule({
+        notifications: pending.map((item) => ({
+          id: item.id,
+          title: item.title,
+          body: item.body,
+          schedule: { at: item.at }
+        }))
+      });
+    } catch (e) {
+      console.warn('Error syncing Android local notifications', e);
     }
   }
 
@@ -194,20 +363,20 @@ class NotificationManager {
     };
   }
 
-  // Trigger contextual Duolingo reminder based on state
-  public checkAndTriggerReminder(state: TamagotchiState) {
+  public checkAndTriggerReminder(state: TamagotchiState, clockDate: Date = new Date()) {
     if (state.isDead) return;
 
     const now = Date.now();
     const settings = getNotificationSettings();
     const minCooldownMs = (settings.frequencyMinutes || 20) * 60 * 1000;
 
-    // Cooldown check (except urgent needs)
     const isUrgent = state.hungryHearts === 0 || state.poopCount >= 2 || state.isSick || state.healthPercent < 35;
     if (!isUrgent && now - this.lastNotificationTimestamp < minCooldownMs) {
       return;
     }
 
+    const hour = clockDate.getHours();
+    const todayStr = getTodayDateString(clockDate);
     let chosenNotif: { title: string; body: string; icon: string } | null = null;
 
     if (state.poopCount >= 2) {
@@ -216,16 +385,16 @@ class NotificationManager {
     } else if (state.hungryHearts <= 1) {
       const list = DUOLINGO_NOTIFICATIONS.hunger;
       chosenNotif = list[Math.floor(Math.random() * list.length)];
-    } else if (state.ownerHabits?.waterGlassesToday < 4 && new Date().getHours() >= 12) {
+    } else if (state.ownerHabits?.waterGlassesToday < 4 && hour >= 12) {
       const list = DUOLINGO_NOTIFICATIONS.water;
       chosenNotif = list[Math.floor(Math.random() * list.length)];
-    } else if (!state.ownerHabits?.pillsTakenToday && new Date().getHours() >= 14) {
+    } else if (!state.ownerHabits?.pillsTakenToday && hour >= 14) {
       const list = DUOLINGO_NOTIFICATIONS.pills;
       chosenNotif = list[Math.floor(Math.random() * list.length)];
-    } else if (new Date().getHours() >= 21 && !state.isSleeping) {
+    } else if (hour >= 21 && !state.isSleeping) {
       const list = DUOLINGO_NOTIFICATIONS.sleep;
       chosenNotif = list[Math.floor(Math.random() * list.length)];
-    } else if (!state.zumbaCompletedDate && new Date().getHours() >= 17) {
+    } else if (state.zumbaCompletedDate !== todayStr && hour >= 17) {
       const list = DUOLINGO_NOTIFICATIONS.zumba;
       chosenNotif = list[Math.floor(Math.random() * list.length)];
     } else {
@@ -236,11 +405,10 @@ class NotificationManager {
     if (chosenNotif) {
       const personalized = this.personalizeNotification(chosenNotif, state.name, state.species);
       this.lastNotificationTimestamp = now;
-      this.sendPushNotification(personalized.title, personalized.body, personalized.icon);
+      void this.sendPushNotification(personalized.title, personalized.body, personalized.icon);
     }
   }
 
-  // Quick test notification for the user to verify in browser/mobile
   public sendTestDuolingoNotification(petName = 'Piolín', species?: TamagotchiState['species']) {
     const list = [
       { title: '🐥 ¡Piolín dice: "No te olvides de mí!"', body: 'Modo Duolingo activado: ¿Ya tomaste tu agua y le diste amor a tu pollito? ❤️', icon: '🐥' },
@@ -253,7 +421,7 @@ class NotificationManager {
       petName,
       species
     );
-    this.sendPushNotification(picked.title, picked.body, picked.icon);
+    void this.sendPushNotification(picked.title, picked.body, picked.icon);
     return picked;
   }
 }

@@ -1,16 +1,19 @@
 import React from 'react';
 import { Bell, Home, Moon, Sun, Sunrise, Sunset, Volume2, VolumeX, WifiOff } from 'lucide-react';
 import { DayNightTimeOfDay, TamagotchiState } from '../types/tamagotchi';
+import { ClockMode, formatClockTime } from '../services/clock';
 import { haptics } from '../services/haptics';
 
 interface AndroidTopBarProps {
   petState: TamagotchiState;
   activeTimeOfDay: DayNightTimeOfDay;
-  simulatedDate: Date;
+  clockDate: Date;
+  clockUse24Hour: boolean;
+  clockMode: ClockMode;
   soundEnabled: boolean;
   isOnline: boolean;
   onGoWelcome: () => void;
-  onCycleTimeOfDay: () => void;
+  onOpenClock: () => void;
   onToggleSound: () => void;
   onOpenNotifications: () => void;
 }
@@ -18,11 +21,13 @@ interface AndroidTopBarProps {
 export const AndroidTopBar: React.FC<AndroidTopBarProps> = ({
   petState,
   activeTimeOfDay,
-  simulatedDate,
+  clockDate,
+  clockUse24Hour,
+  clockMode,
   soundEnabled,
   isOnline,
   onGoWelcome,
-  onCycleTimeOfDay,
+  onOpenClock,
   onToggleSound,
   onOpenNotifications
 }) => {
@@ -40,9 +45,10 @@ export const AndroidTopBar: React.FC<AndroidTopBarProps> = ({
   };
 
   const health = Math.round(typeof petState.healthPercent === 'number' ? petState.healthPercent : 100);
-  const simTimeStr = `${String(simulatedDate.getHours()).padStart(2, '0')}:${String(
-    simulatedDate.getMinutes()
-  ).padStart(2, '0')}`;
+  const liveTimeStr = formatClockTime(clockDate, {
+    use24Hour: clockUse24Hour,
+    includeSeconds: true
+  });
   const speedMultiplier = petState.simulationSpeedMultiplier || 1;
 
   return (
@@ -85,15 +91,28 @@ export const AndroidTopBar: React.FC<AndroidTopBarProps> = ({
 
           <button
             type="button"
-            onClick={onCycleTimeOfDay}
-            aria-label={`Reloj ${simTimeStr}, ciclo ${activeTimeOfDay}`}
-            title={`Hora simulada: ${simTimeStr} (Toca para cambiar cielo)`}
-            className="min-h-[40px] px-2 rounded-full bg-slate-800/70 hover:bg-slate-800 border border-slate-700/80 flex items-center gap-1 transition-colors cursor-pointer active:scale-95"
+            onClick={() => {
+              haptics.tap();
+              onOpenClock();
+            }}
+            aria-label={`Ajustar reloj (${liveTimeStr})`}
+            title={
+              clockMode === 'custom'
+                ? `Hora ajustada: ${liveTimeStr} (Toca para ajustar)`
+                : `Hora actual: ${liveTimeStr} (Toca para ajustar)`
+            }
+            className="min-h-[40px] px-2.5 rounded-full bg-slate-800/75 hover:bg-slate-800 border border-slate-700/80 flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95"
           >
             {renderTimeIcon()}
-            <span className="text-[11px] font-mono font-bold text-slate-200 tabular-nums">
-              {simTimeStr}
+            <span className="text-[11px] font-mono font-bold text-slate-100 tabular-nums">
+              {liveTimeStr}
             </span>
+            {clockMode === 'custom' && (
+              <span
+                className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0"
+                title="Hora ajustada manualmente"
+              />
+            )}
             {speedMultiplier > 1 && (
               <span className="text-[9px] font-mono font-extrabold bg-cyan-400 text-slate-950 px-1 rounded">
                 {speedMultiplier}x

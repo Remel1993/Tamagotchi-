@@ -19,6 +19,14 @@ import {
 import { ZumbaSessionState } from '../types/tamagotchi';
 import { zumbaAudio } from '../services/zumbaAudio';
 import { soundManager } from '../services/soundEffects';
+import {
+  createInitialStopwatch,
+  getDanceMoveIndexForSeconds,
+  getStopwatchElapsedSeconds,
+  pauseStopwatch,
+  startStopwatch,
+  ZumbaStopwatchState
+} from '../services/zumbaTimer';
 
 interface ZumbaWorkoutModalProps {
   zumbaData: ZumbaSessionState;
@@ -40,11 +48,14 @@ export const ZumbaWorkoutModal: React.FC<ZumbaWorkoutModalProps> = ({
   onWorkoutComplete
 }) => {
   const [selectedGoal, setSelectedGoal] = useState<number>(zumbaData.dailyTargetMinutes || 15);
-  const [isActive, setIsActive] = useState<boolean>(false);
-  const [secondsElapsed, setSecondsElapsed] = useState<number>(0);
+  const [stopwatch, setStopwatch] = useState<ZumbaStopwatchState>(createInitialStopwatch);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
-  const [currentMoveIdx, setCurrentMoveIdx] = useState<number>(0);
   const [showCelebration, setShowCelebration] = useState<boolean>(false);
+
+  const isActive = stopwatch.isRunning;
+  const secondsElapsed = getStopwatchElapsedSeconds(stopwatch, nowMs);
+  const currentMoveIdx = getDanceMoveIndexForSeconds(secondsElapsed, DANCE_MOVES.length, 12);
 
   const caloriesPerMinute = 8.5;
   const minutesDone = Math.floor(secondsElapsed / 60);
@@ -53,47 +64,40 @@ export const ZumbaWorkoutModal: React.FC<ZumbaWorkoutModalProps> = ({
   const targetSeconds = selectedGoal * 60;
   const progressPercent = Math.min(100, Math.round((secondsElapsed / targetSeconds) * 100));
 
-  // Workout Timer Interval
   useEffect(() => {
-    let interval: number | null = null;
-    if (isActive) {
-      interval = window.setInterval(() => {
-        setSecondsElapsed((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (interval) clearInterval(interval);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
+    if (!isActive) return;
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 500);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setNowMs(Date.now());
+      }
     };
-  }, [isActive]);
-
-  // Rotate dance moves every 12 seconds while active
-  useEffect(() => {
-    let moveInterval: number | null = null;
-    if (isActive) {
-      moveInterval = window.setInterval(() => {
-        setCurrentMoveIdx((prev) => (prev + 1) % DANCE_MOVES.length);
-      }, 12000);
-    }
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      if (moveInterval) clearInterval(moveInterval);
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [isActive]);
 
   const handleToggleActive = () => {
     soundManager.playSelect();
-    setIsActive(!isActive);
+    const currentNow = Date.now();
+    setNowMs(currentNow);
+    setStopwatch((prev) =>
+      prev.isRunning ? pauseStopwatch(prev, currentNow) : startStopwatch(prev, currentNow)
+    );
   };
 
   const handleReset = () => {
     soundManager.playRefuse();
-    setIsActive(false);
-    setSecondsElapsed(0);
+    setStopwatch(createInitialStopwatch());
   };
 
   const handleFinishWorkout = () => {
-    setIsActive(false);
+    setStopwatch((prev) => pauseStopwatch(prev, Date.now()));
     soundManager.playZumbaFinishBeep();
     setShowCelebration(true);
   };

@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Flame, HeartPulse, Moon, Plus, Skull, Sun, Thermometer } from 'lucide-react';
+import { Flame, HeartPulse, Moon, Plus, Settings2, Skull, Sun, Thermometer, X } from 'lucide-react';
 import {
   DeviceTheme,
   DisplayMode,
@@ -8,18 +8,24 @@ import {
   TamagotchiState
 } from '../../types/tamagotchi';
 import { TamagotchiDevice } from '../TamagotchiDevice';
+import { isSamePetSlot } from '../../services/petManagement';
 
 interface PetTabViewProps {
   petState: TamagotchiState;
   petSlots: TamagotchiState[];
   theme: DeviceTheme;
   displayMode: DisplayMode;
+  clockDate: Date;
+  clockUse24Hour: boolean;
+  onOpenClock: () => void;
   onThemeChange: (t: DeviceTheme) => void;
   onDisplayModeChange: (m: DisplayMode) => void;
   onSwitchPet: (pet: TamagotchiState) => void;
   onOpenNewPet: () => void;
+  onOpenManagePets: () => void;
   onOpenGraveyard: () => void;
   onOpenZumbaTab: () => void;
+  onCancelZumba: () => void;
   onToggleSleep: () => void;
   onFeedMeal: () => void;
   onFeedSnack: () => void;
@@ -36,12 +42,17 @@ export const PetTabView: React.FC<PetTabViewProps> = ({
   petSlots,
   theme,
   displayMode,
+  clockDate,
+  clockUse24Hour,
+  onOpenClock,
   onThemeChange,
   onDisplayModeChange,
   onSwitchPet,
   onOpenNewPet,
+  onOpenManagePets,
   onOpenGraveyard,
   onOpenZumbaTab,
+  onCancelZumba,
   onToggleSleep,
   onFeedMeal,
   onFeedSnack,
@@ -58,15 +69,14 @@ export const PetTabView: React.FC<PetTabViewProps> = ({
     petState.species === 'dog'
       ? (37.5 + (currentHealth / 100) * 1.5).toFixed(1)
       : (36.0 + (currentHealth / 100) * 2.2).toFixed(1);
+  const zumbaRemaining = petState.zumbaTimerRemainingSeconds || 0;
 
   return (
     <div className="w-full max-w-2xl mx-auto px-3 sm:px-4 py-3 space-y-4">
       {/* Multi-Pet Switcher Row (Compact horizontal scroll) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         {petSlots.map((slot, idx) => {
-          const isSelected =
-            (slot.id && slot.id === petState.id) ||
-            (slot.species === petState.species && slot.generation === petState.generation);
+          const isSelected = isSamePetSlot(slot, petState);
           return (
             <button
               key={slot.id || `slot-${idx}`}
@@ -98,6 +108,16 @@ export const PetTabView: React.FC<PetTabViewProps> = ({
         >
           <Plus className="w-4 h-4" />
           <span>Adoptar</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenManagePets}
+          aria-label="Administrar mascotas"
+          className="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold cursor-pointer shrink-0 active:scale-95"
+        >
+          <Settings2 className="w-4 h-4 text-cyan-300" />
+          <span>Administrar</span>
         </button>
       </div>
 
@@ -144,6 +164,9 @@ export const PetTabView: React.FC<PetTabViewProps> = ({
         state={petState}
         theme={theme}
         displayMode={displayMode}
+        clockDate={clockDate}
+        clockUse24Hour={clockUse24Hour}
+        onOpenClock={onOpenClock}
         onThemeChange={onThemeChange}
         onDisplayModeChange={onDisplayModeChange}
         onFeedMeal={onFeedMeal}
@@ -225,9 +248,34 @@ export const PetTabView: React.FC<PetTabViewProps> = ({
             className="min-h-[48px] px-3 py-2 rounded-2xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
           >
             <Flame className="w-4 h-4" />
-            <span>Zumba</span>
+            <span>
+              {zumbaRemaining > 0
+                ? `Zumba ${Math.floor(zumbaRemaining / 60)}:${String(zumbaRemaining % 60).padStart(2, '0')}`
+                : 'Zumba'}
+            </span>
           </button>
         </div>
+
+        {zumbaRemaining > 0 && !petState.isDead && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-rose-500/10 border border-rose-500/30">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-base shrink-0">💃</span>
+              <span className="text-xs font-semibold text-rose-200 truncate tabular-nums">
+                Baile en progreso · {Math.floor(zumbaRemaining / 60)}:
+                {String(zumbaRemaining % 60).padStart(2, '0')}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onCancelZumba}
+              aria-label="Quitar baile en progreso"
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/25 hover:bg-rose-500/35 border border-rose-400/40 text-rose-100 text-xs font-bold flex items-center gap-1 cursor-pointer active:scale-95 shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Quitar</span>
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );

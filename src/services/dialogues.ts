@@ -1,4 +1,10 @@
-import { EvolutionStage, TamagotchiState, ChickEmotion, PetSpecies } from '../types/tamagotchi';
+import {
+  EvolutionStage,
+  TamagotchiState,
+  ChickEmotion,
+  PetSpecies,
+  OwnerGender
+} from '../types/tamagotchi';
 
 export interface EmotionInfo {
   emotion: ChickEmotion;
@@ -44,8 +50,8 @@ export const PETTING_PHRASES: Record<EvolutionStage, Array<{ text: string; emoji
   [EvolutionStage.ADULT_CHICK]: [
     { text: '¡Kikirikí! ¡Qué bien se siente!', emoji: '👑' },
     { text: '¡Gracias por cuidarme con amor!', emoji: '💖' },
-    { text: '¡Abrazo con alas para mi amigo!', emoji: '🐓' },
-    { text: '¡Eres el mejor cuidador!', emoji: '🏆' }
+    { text: '¡Abrazo con alas para mi persona favorita!', emoji: '🐓' },
+    { text: '¡Eres lo máximo cuidándome!', emoji: '🏆' }
   ],
   [EvolutionStage.DEAD]: [
     { text: 'Un recuerdo de amor eterno...', emoji: '🕊️' }
@@ -57,7 +63,7 @@ export const DOG_PETTING_PHRASES: Record<EvolutionStage, Array<{ text: string; e
   [EvolutionStage.EGG_INCUBATING]: [
     { text: '¡Guau! ¡Amo tus caricias en mi pancita!', emoji: '🐶' },
     { text: '¡Muevo mi colita de felicidad!', emoji: '💖' },
-    { text: '¡Eres mi mejor amigo humano!', emoji: '🥰' },
+    { text: '¡Eres mi persona favorita en el mundo!', emoji: '🥰' },
     { text: '¡Guau guau! ¡Qué ricos mimitos en mis orejitas!', emoji: '🐾' }
   ],
   [EvolutionStage.EGG_WIGGLING]: [
@@ -79,10 +85,10 @@ export const DOG_PETTING_PHRASES: Record<EvolutionStage, Array<{ text: string; e
   [EvolutionStage.BABY_CHICK]: [
     { text: '¡Mi collar deportivo brilla con tus mimos!', emoji: '✨' },
     { text: '¡Guau! ¡Listo para bailar Zumba juntos!', emoji: '💃' },
-    { text: '¡Eres el mejor compañero de aventuras!', emoji: '🐕' }
+    { text: '¡Qué gran equipo hacemos juntos!', emoji: '🐕' }
   ],
   [EvolutionStage.ADULT_CHICK]: [
-    { text: '¡Guau! ¡Somos un equipo campeón!', emoji: '👑' },
+    { text: '¡Guau! ¡Somos un equipo invencible!', emoji: '👑' },
     { text: '¡Fidelidad incondicional para toda la vida!', emoji: '🏆' },
     { text: '¡Ladrido de triunfo y gratitud!', emoji: '🎉' }
   ],
@@ -169,34 +175,141 @@ export const DOG_STAGE_IDLE_PHRASES: Record<EvolutionStage, Array<{ text: string
   ]
 };
 
+// 👩 / 👨 Gender-personalized dialogue pools for Dog & Chick
+export const GENDER_PETTING_PHRASES: Record<
+  OwnerGender,
+  Record<PetSpecies, Array<{ text: string; emoji: string }>>
+> = {
+  female: {
+    dog: [
+      { text: '¡Guau! ¡Eres la mejor dueña del mundo!', emoji: '💖' },
+      { text: '¡Muevo mi colita feliz por mi mamá humana!', emoji: '🐶' },
+      { text: '¡Guau guau! ¡Qué suaves son tus manos, hermosa!', emoji: '🥰' },
+      { text: '¡Soy el cachorrito más consentido de mi dueña!', emoji: '🐾' },
+      { text: '¡Te quiero mucho, mi mejor amiga y dueña!', emoji: '❤️' }
+    ],
+    chick: [
+      { text: '¡Pío! ¡Eres la mejor cuidadora del mundo!', emoji: '💖' },
+      { text: '¡Abrazo con alitas para mi dueña favorita!', emoji: '🐣' },
+      { text: '¡Pío pío! ¡Qué lindos mimos me das, hermosa!', emoji: '🥰' },
+      { text: '¡Eres mi mejor amiga humana!', emoji: '✨' }
+    ]
+  },
+  male: {
+    dog: [
+      { text: '¡Guau! ¡Eres el mejor dueño del mundo!', emoji: '🏆' },
+      { text: '¡Muevo mi colita feliz por mi papá humano!', emoji: '🐶' },
+      { text: '¡Guau guau! ¡Eres mi mejor amigo y compañero!', emoji: '🐾' },
+      { text: '¡Soy el cachorrito más leal de mi dueño!', emoji: '❤️' },
+      { text: '¡Listo para entrenar contigo, campeón!', emoji: '⚡' }
+    ],
+    chick: [
+      { text: '¡Pío! ¡Eres el mejor cuidador del mundo!', emoji: '🏆' },
+      { text: '¡Abrazo con alitas para mi dueño favorito!', emoji: '🐣' },
+      { text: '¡Pío pío! ¡Eres mi mejor amigo humano!', emoji: '✨' },
+      { text: '¡Vamos con todo hoy, campeón!', emoji: '💪' }
+    ]
+  }
+};
+
+export const GENDER_IDLE_PHRASES: Record<
+  OwnerGender,
+  Record<PetSpecies, Array<{ text: string; emoji: string }>>
+> = {
+  female: {
+    dog: [
+      { text: '¡Guau! ¡Siempre cuidando a mi dueña favorita!', emoji: '🐶' },
+      { text: '¡Vamos a bailar Zumba juntos, campeona!', emoji: '💃' },
+      { text: '¡Guau! ¡Eres la mejor entrenadora canina!', emoji: '🌟' },
+      { text: '¡Esperando un mimo de mi dueña hermosa!', emoji: '💖' }
+    ],
+    chick: [
+      { text: '¡Pío! ¡Mi dueña es la mejor del universo!', emoji: '🌟' },
+      { text: '¡Lista para brillar hoy, campeona!', emoji: '💃' },
+      { text: '¡Creciendo feliz gracias a mi cuidadora!', emoji: '💖' }
+    ]
+  },
+  male: {
+    dog: [
+      { text: '¡Guau! ¡Siempre fiel cuidando a mi dueño!', emoji: '🐶' },
+      { text: '¡Vamos a entrenar juntos hoy, campeón!', emoji: '⚡' },
+      { text: '¡Guau! ¡Eres el mejor entrenador canino!', emoji: '🌟' },
+      { text: '¡Esperando un mimo de mi dueño favorito!', emoji: '🐾' }
+    ],
+    chick: [
+      { text: '¡Pío! ¡Mi dueño es el mejor del universo!', emoji: '🌟' },
+      { text: '¡Listo para entrenar hoy, campeón!', emoji: '⚡' },
+      { text: '¡Creciendo fuerte gracias a mi cuidador!', emoji: '🏆' }
+    ]
+  }
+};
+
+function resolveSpeciesAndGender(
+  stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies,
+  explicitGender?: OwnerGender
+): { species: PetSpecies; ownerGender?: OwnerGender } {
+  if (typeof stateOrSpecies === 'object' && stateOrSpecies !== null) {
+    return {
+      species: stateOrSpecies.species || 'chick',
+      ownerGender: explicitGender ?? stateOrSpecies.ownerGender
+    };
+  }
+  return {
+    species: stateOrSpecies === 'dog' ? 'dog' : 'chick',
+    ownerGender: explicitGender
+  };
+}
+
 // Returns a petting dialogue with emoji
-export function getPettingPhrase(stage: EvolutionStage, species: PetSpecies = 'chick'): { text: string; emoji: string } {
+export function getPettingPhrase(
+  stage: EvolutionStage,
+  species: PetSpecies = 'chick',
+  ownerGender?: OwnerGender
+): { text: string; emoji: string } {
   const dictionary = species === 'dog' ? DOG_PETTING_PHRASES : PETTING_PHRASES;
-  const list = dictionary[stage] || dictionary[EvolutionStage.BABY_CHICK];
-  const idx = Math.floor(Math.random() * list.length);
-  return list[idx];
+  const baseList = dictionary[stage] || dictionary[EvolutionStage.BABY_CHICK];
+  if (!ownerGender || stage === EvolutionStage.DEAD) {
+    return baseList[Math.floor(Math.random() * baseList.length)];
+  }
+  const personalizedList = GENDER_PETTING_PHRASES[ownerGender][species];
+  const combined = [...personalizedList, ...baseList];
+  return combined[Math.floor(Math.random() * combined.length)];
 }
 
 // Returns a random idle / stage speech phrase
-export function getRandomStagePhrase(stage: EvolutionStage, species: PetSpecies = 'chick'): { text: string; emoji: string } {
+export function getRandomStagePhrase(
+  stage: EvolutionStage,
+  species: PetSpecies = 'chick',
+  ownerGender?: OwnerGender
+): { text: string; emoji: string } {
   const dictionary = species === 'dog' ? DOG_STAGE_IDLE_PHRASES : STAGE_IDLE_PHRASES;
-  const list = dictionary[stage] || dictionary[EvolutionStage.BABY_CHICK];
-  const idx = Math.floor(Math.random() * list.length);
-  return list[idx];
+  const baseList = dictionary[stage] || dictionary[EvolutionStage.BABY_CHICK];
+  if (!ownerGender || stage === EvolutionStage.DEAD) {
+    return baseList[Math.floor(Math.random() * baseList.length)];
+  }
+  const personalizedList = GENDER_IDLE_PHRASES[ownerGender][species];
+  const combined = [...personalizedList, ...baseList];
+  return combined[Math.floor(Math.random() * combined.length)];
 }
 
 // 🦆 Thank you phrases when cleaning poop / passing duck
-export function getCleaningThankYouPhrase(stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies): { text: string; emoji: string } {
-  const isDog = typeof stateOrSpecies === 'object' && stateOrSpecies !== null
-    ? stateOrSpecies.species === 'dog'
-    : stateOrSpecies === 'dog';
+export function getCleaningThankYouPhrase(
+  stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies,
+  explicitGender?: OwnerGender
+): { text: string; emoji: string } {
+  const { species, ownerGender } = resolveSpeciesAndGender(stateOrSpecies, explicitGender);
+  const isDog = species === 'dog';
 
   if (isDog) {
     const dogPhrases = [
       { text: '¡Guau! ¡Gracias por limpiar mi casita!', emoji: '🧼' },
       { text: '¡Todo reluciente y fresquito, guau!', emoji: '✨' },
       { text: '¡Guau guau! ¡Qué rico suelo limpio!', emoji: '🐾' },
-      { text: '¡Gracias por cuidarme tan bien!', emoji: '💖' }
+      ...(ownerGender === 'female'
+        ? [{ text: '¡Gracias mi dueña linda por cuidarme tan bien!', emoji: '💖' }]
+        : ownerGender === 'male'
+        ? [{ text: '¡Gracias mi dueño por cuidarme tan bien, campeón!', emoji: '🏆' }]
+        : [{ text: '¡Gracias por cuidarme tan bien!', emoji: '💖' }])
     ];
     return dogPhrases[Math.floor(Math.random() * dogPhrases.length)];
   }
@@ -204,23 +317,33 @@ export function getCleaningThankYouPhrase(stateOrSpecies?: EvolutionStage | Tama
   const phrases = [
     { text: '¡Pío! ¡Gracias por limpiar mi nido!', emoji: '🦆' },
     { text: '¡Qué limpio y fresquito quedó todo!', emoji: '✨' },
-    { text: '¡Pío pío! ¡Amo tener el nido reluciente!', emoji: '💖' },
+    ...(ownerGender === 'female'
+      ? [{ text: '¡Pío pío! ¡Eres la mejor dueña manteniendo todo limpio!', emoji: '💖' }]
+      : ownerGender === 'male'
+      ? [{ text: '¡Pío pío! ¡Eres el mejor dueño manteniendo todo limpio!', emoji: '✨' }]
+      : [{ text: '¡Pío pío! ¡Amo tener el nido reluciente!', emoji: '💖' }]),
     { text: '¡Gracias! ¡Qué lindo y limpio!', emoji: '🧼' }
   ];
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
 // 💉 Thank you phrases when giving medicine injection
-export function getMedicineThankYouPhrase(stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies): { text: string; emoji: string } {
-  const isDog = typeof stateOrSpecies === 'object' && stateOrSpecies !== null
-    ? stateOrSpecies.species === 'dog'
-    : stateOrSpecies === 'dog';
+export function getMedicineThankYouPhrase(
+  stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies,
+  explicitGender?: OwnerGender
+): { text: string; emoji: string } {
+  const { species, ownerGender } = resolveSpeciesAndGender(stateOrSpecies, explicitGender);
+  const isDog = species === 'dog';
 
   if (isDog) {
     const dogPhrases = [
       { text: '¡Guau! ¡Gracias por curarme con la medicina!', emoji: '💉' },
       { text: '¡Qué alivio! ¡Ya me siento con energía!', emoji: '✨' },
-      { text: '¡Guau guau! ¡Se fue el malestar, gracias!', emoji: '🐾' },
+      ...(ownerGender === 'female'
+        ? [{ text: '¡Guau! ¡Mi doctora favorita ya me curó!', emoji: '💖' }]
+        : ownerGender === 'male'
+        ? [{ text: '¡Guau! ¡Mi doctor favorito ya me curó!', emoji: '🩺' }]
+        : [{ text: '¡Guau guau! ¡Se fue el malestar, gracias!', emoji: '🐾' }]),
       { text: '¡Un lametón de gratitud por curarme!', emoji: '🩹' }
     ];
     return dogPhrases[Math.floor(Math.random() * dogPhrases.length)];
@@ -229,23 +352,33 @@ export function getMedicineThankYouPhrase(stateOrSpecies?: EvolutionStage | Tama
   const phrases = [
     { text: '¡Pío! ¡Gracias por curarme con la inyección!', emoji: '💉' },
     { text: '¡Qué alivio! ¡Se fue la fiebre, gracias!', emoji: '✨' },
-    { text: '¡Pío pío! ¡Ya tengo energía otra vez!', emoji: '💖' },
+    ...(ownerGender === 'female'
+      ? [{ text: '¡Pío! ¡Gracias mi cuidadora por sanarme!', emoji: '💖' }]
+      : ownerGender === 'male'
+      ? [{ text: '¡Pío! ¡Gracias mi cuidador por sanarme!', emoji: '💖' }]
+      : [{ text: '¡Pío pío! ¡Ya tengo energía otra vez!', emoji: '💖' }]),
     { text: '¡Gracias por cuidarme tan bien!', emoji: '🩹' }
   ];
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
 // 🍙 Thank you phrases when feeding meal (rice/comida or croquetas)
-export function getFeedMealThankYouPhrase(stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies): { text: string; emoji: string } {
-  const isDog = typeof stateOrSpecies === 'object' && stateOrSpecies !== null
-    ? stateOrSpecies.species === 'dog'
-    : stateOrSpecies === 'dog';
+export function getFeedMealThankYouPhrase(
+  stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies,
+  explicitGender?: OwnerGender
+): { text: string; emoji: string } {
+  const { species, ownerGender } = resolveSpeciesAndGender(stateOrSpecies, explicitGender);
+  const isDog = species === 'dog';
 
   if (isDog) {
     const dogPhrases = [
       { text: '¡Ñam ñam! ¡Qué ricas croquetas, guau!', emoji: '🥣' },
       { text: '¡Guau! ¡Pancita llena y colita contenta!', emoji: '😋' },
-      { text: '¡Delicioso plato de comida, gracias!', emoji: '🍖' },
+      ...(ownerGender === 'female'
+        ? [{ text: '¡Qué deliciosas croquetas me sirvió mi dueña!', emoji: '🍖' }]
+        : ownerGender === 'male'
+        ? [{ text: '¡Qué deliciosas croquetas me sirvió mi dueño!', emoji: '🍖' }]
+        : [{ text: '¡Delicioso plato de comida, gracias!', emoji: '🍖' }]),
       { text: '¡Guau guau! ¡Qué comida tan nutritiva!', emoji: '✨' }
     ];
     return dogPhrases[Math.floor(Math.random() * dogPhrases.length)];
@@ -254,22 +387,32 @@ export function getFeedMealThankYouPhrase(stateOrSpecies?: EvolutionStage | Tama
   const phrases = [
     { text: '¡Ñam ñam! ¡Qué rico arroz, gracias!', emoji: '🍙' },
     { text: '¡Pío! ¡Pancita llena y contenta!', emoji: '😋' },
-    { text: '¡Delicioso! ¡Gracias por alimentarme!', emoji: '🍚' },
+    ...(ownerGender === 'female'
+      ? [{ text: '¡Qué rico me cocinó mi dueña favorita!', emoji: '🍚' }]
+      : ownerGender === 'male'
+      ? [{ text: '¡Qué rico me sirvió mi dueño favorito!', emoji: '🍚' }]
+      : [{ text: '¡Delicioso! ¡Gracias por alimentarme!', emoji: '🍚' }]),
     { text: '¡Pío pío! ¡Qué comida tan rica!', emoji: '✨' }
   ];
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
 // 🍰 Thank you phrases when feeding snack (postre/dulce or huesito)
-export function getFeedSnackThankYouPhrase(stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies): { text: string; emoji: string } {
-  const isDog = typeof stateOrSpecies === 'object' && stateOrSpecies !== null
-    ? stateOrSpecies.species === 'dog'
-    : stateOrSpecies === 'dog';
+export function getFeedSnackThankYouPhrase(
+  stateOrSpecies?: EvolutionStage | TamagotchiState | PetSpecies,
+  explicitGender?: OwnerGender
+): { text: string; emoji: string } {
+  const { species, ownerGender } = resolveSpeciesAndGender(stateOrSpecies, explicitGender);
+  const isDog = species === 'dog';
 
   if (isDog) {
     const dogPhrases = [
       { text: '¡Guau! ¡Amo mi galleta de huesito!', emoji: '🦴' },
-      { text: '¡Ñam! ¡El mejor premio del mundo, guau!', emoji: '😋' },
+      ...(ownerGender === 'female'
+        ? [{ text: '¡El mejor premio de mi dueña hermosa, guau!', emoji: '😋' }]
+        : ownerGender === 'male'
+        ? [{ text: '¡El mejor premio de mi dueño campeón, guau!', emoji: '😋' }]
+        : [{ text: '¡Ñam! ¡El mejor premio del mundo, guau!', emoji: '😋' }]),
       { text: '¡Guau guau! ¡Qué rico snack crujiente!', emoji: '✨' }
     ];
     return dogPhrases[Math.floor(Math.random() * dogPhrases.length)];
@@ -277,19 +420,27 @@ export function getFeedSnackThankYouPhrase(stateOrSpecies?: EvolutionStage | Tam
 
   const phrases = [
     { text: '¡Mmm! ¡Qué delicioso postre, gracias!', emoji: '🍰' },
-    { text: '¡Pío pío! ¡Qué dulce y sabroso!', emoji: '🧁' },
+    ...(ownerGender === 'female'
+      ? [{ text: '¡Pío! ¡Gracias por consentirme, amiga!', emoji: '🧁' }]
+      : ownerGender === 'male'
+      ? [{ text: '¡Pío! ¡Gracias por consentirme, amigo!', emoji: '🧁' }]
+      : [{ text: '¡Pío pío! ¡Qué dulce y sabroso!', emoji: '🧁' }]),
     { text: '¡Ñam! ¡Un dulcecito muy rico!', emoji: '🍬' }
   ];
   return phrases[Math.floor(Math.random() * phrases.length)];
 }
 
 // 💬 Get contextual dialogue for petting or ambient speech
-export function getContextualDialogue(state: TamagotchiState, isPetting: boolean = false): { text: string; emoji: string } {
+export function getContextualDialogue(
+  state: TamagotchiState,
+  isPetting: boolean = false
+): { text: string; emoji: string } {
   const species = state.species || 'chick';
   const stage = state.stage;
+  const ownerGender = state.ownerGender;
 
   if (isPetting) {
-    return getPettingPhrase(stage, species);
+    return getPettingPhrase(stage, species, ownerGender);
   }
 
   // Sickness ambient dialogue
@@ -298,7 +449,11 @@ export function getContextualDialogue(state: TamagotchiState, isPetting: boolean
       const sickDogPhrases = [
         { text: '¡Ayy... me duele mi pancita! 💉', emoji: '🤒' },
         { text: '¡Guau... necesito mi inyección de medicina!', emoji: '🩹' },
-        { text: 'Tengo frío y fiebre... ¿Me das medicina?', emoji: '🥺' }
+        ownerGender === 'female'
+          ? { text: 'Dueña, tengo frío y fiebre... ¿Me curas?', emoji: '🥺' }
+          : ownerGender === 'male'
+          ? { text: 'Dueño, tengo frío y fiebre... ¿Me curas?', emoji: '🥺' }
+          : { text: 'Tengo frío y fiebre... ¿Me das medicina?', emoji: '🥺' }
       ];
       return sickDogPhrases[Math.floor(Math.random() * sickDogPhrases.length)];
     } else {
@@ -317,7 +472,11 @@ export function getContextualDialogue(state: TamagotchiState, isPetting: boolean
       const hungryDogPhrases = [
         { text: '¡Tengo mucha hambre! ¿Me das croquetas? 🥣', emoji: '🍖' },
         { text: '¡Guau guau! ¡Mi pancita hace ruidos de hambre!', emoji: '😋' },
-        { text: '¡Por favor, un platito de comida nutritiva!', emoji: '🐾' }
+        ownerGender === 'female'
+          ? { text: '¡Por favor dueña, un platito de croquetas!', emoji: '🐾' }
+          : ownerGender === 'male'
+          ? { text: '¡Por favor dueño, un platito de croquetas!', emoji: '🐾' }
+          : { text: '¡Por favor, un platito de comida nutritiva!', emoji: '🐾' }
       ];
       return hungryDogPhrases[Math.floor(Math.random() * hungryDogPhrases.length)];
     } else if (stage >= EvolutionStage.BABY_CHICK) {
@@ -339,7 +498,7 @@ export function getContextualDialogue(state: TamagotchiState, isPetting: boolean
   }
 
   // Default stage ambient phrase
-  return getRandomStagePhrase(stage, species);
+  return getRandomStagePhrase(stage, species, ownerGender);
 }
 
 // Calculate the active Pet Emotion details based on Hunger, Happiness, Health, Discipline, Sickness, Sleep, Stage, and Species

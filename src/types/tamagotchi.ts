@@ -23,6 +23,7 @@ export type ChickEmotion =
   | 'sad';        // 😢 Triste / Falta de cariño
 
 export type PetSpecies = 'chick' | 'dog';
+export type OwnerGender = 'female' | 'male';
 
 export interface GraveyardRecord {
   id: string;
@@ -98,6 +99,7 @@ export interface TamagotchiState {
   stage: EvolutionStage;
   name: string;
   species?: PetSpecies;
+  ownerGender?: OwnerGender;
   ageDays: number;
   weightGrams: number;
   birthTimestamp: number; // Unix timestamp of creation

@@ -78,15 +78,103 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "registerSW.js",
-    "revision": "3ca0b8505b4bec776b69afdba2768812"
+    "revision": "1872c500de691dce40960bb85481de07"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "447389f6d3707be5f4a0f2f2131deaa8"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "114b22579dbad400f50cc43b40214fd7"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "88c56e9fec7e8554d6ad08ecc363529a"
   }, {
     "url": "index.html",
-    "revision": "0.rkudfnmg01o"
+    "revision": "e1ce890a9bcfebf5f4992bfb48d8c5de"
+  }, {
+    "url": "icon.svg",
+    "revision": "4bb3a80b42baf938b3e079d19c6e4a53"
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "993b7b8b7ca69a360d12c73c4a3b40d2"
+  }, {
+    "url": "assets/web-Dn9w2p49.js",
+    "revision": null
+  }, {
+    "url": "assets/web-DDZAla_G.js",
+    "revision": null
+  }, {
+    "url": "assets/tamagotchi_japan_bg_1787031523769-uokXKMXt.jpg",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-800-normal-CusIZhrK.woff2",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-800-normal-BRNHt2w0.woff",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-700-normal-DqEcQeE5.woff",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-700-normal-CfpNZvy6.woff2",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-600-normal-DLTa1BUW.woff2",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-600-normal-BR_Ojra4.woff",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-500-normal-DYtqi0QS.woff",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-500-normal-Bf-nb4oT.woff2",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-400-normal-Dhut76fR.woff2",
+    "revision": null
+  }, {
+    "url": "assets/plus-jakarta-sans-latin-400-normal-BDKaGhyp.woff",
+    "revision": null
+  }, {
+    "url": "assets/jetbrains-mono-latin-700-normal-D3wTyLJW.woff",
+    "revision": null
+  }, {
+    "url": "assets/jetbrains-mono-latin-700-normal-BYuf6tUa.woff2",
+    "revision": null
+  }, {
+    "url": "assets/jetbrains-mono-latin-500-normal-CJOVTJB7.woff",
+    "revision": null
+  }, {
+    "url": "assets/jetbrains-mono-latin-500-normal-BWZEU5yA.woff2",
+    "revision": null
+  }, {
+    "url": "assets/index-DavLaxcM.css",
+    "revision": null
+  }, {
+    "url": "assets/index-CzNtQcpI.js",
+    "revision": null
+  }, {
+    "url": "apple-touch-icon.png",
+    "revision": "993b7b8b7ca69a360d12c73c4a3b40d2"
+  }, {
+    "url": "icon.svg",
+    "revision": "4bb3a80b42baf938b3e079d19c6e4a53"
+  }, {
+    "url": "pwa-192x192.png",
+    "revision": "88c56e9fec7e8554d6ad08ecc363529a"
+  }, {
+    "url": "pwa-512x512.png",
+    "revision": "114b22579dbad400f50cc43b40214fd7"
+  }, {
+    "url": "pwa-maskable-512x512.png",
+    "revision": "447389f6d3707be5f4a0f2f2131deaa8"
+  }, {
+    "url": "manifest.webmanifest",
+    "revision": "a65fe5d7fbfa87b50a974073d66899a1"
   }], {});
   workbox.cleanupOutdatedCaches();
-  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
-    allowlist: [/^\/$/]
-  }));
+  workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html")));
   workbox.registerRoute(/^https:\/\/fonts\.googleapis\.com\/.*/i, new workbox.CacheFirst({
     "cacheName": "google-fonts-cache",
     plugins: [new workbox.ExpirationPlugin({

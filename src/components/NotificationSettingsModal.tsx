@@ -38,9 +38,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   useEffect(() => {
     if (isOpen) {
       setSettings(getNotificationSettings());
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        setPermissionStatus(Notification.permission);
-      }
+      void notificationManager.checkPermissionStatus().then((status) => {
+        setPermissionStatus(status);
+      });
     }
   }, [isOpen]);
 
@@ -56,7 +56,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       soundManager.playHappy();
       onShowToast(
         'Notificaciones activadas',
-        'Ahora recibirás alertas en tu celular o navegador cuando tu mascota te necesite.',
+        'Ahora recibirás alertas en tu celular cuando tu mascota te necesite.',
         '🐣'
       );
     }
@@ -88,7 +88,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
   return (
     <BottomSheet
       title="Notificaciones Estilo Duolingo"
-      subtitle="Recordatorios en tu navegador y Android"
+      subtitle="Recordatorios en tu celular Android"
       icon={<span>🔔</span>}
       onClose={onClose}
       accentBorderClass="border-emerald-500/40"
@@ -134,7 +134,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                 {permissionStatus === 'granted'
                   ? 'Notificaciones autorizadas'
                   : permissionStatus === 'denied'
-                  ? 'Permiso bloqueado en el navegador'
+                  ? 'Permiso bloqueado en ajustes del dispositivo'
                   : 'Pendiente de autorización'}
               </p>
             </div>
@@ -155,9 +155,9 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
         {/* Master Toggle */}
         <div className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-3">
           <div>
-            <h4 className="text-xs font-bold text-slate-200">Activar alertas y título</h4>
+            <h4 className="text-xs font-bold text-slate-200">Activar recordatorios</h4>
             <p className="text-[11px] text-slate-400 mt-0.5">
-              Muestra avisos en la pestaña cuando cambias de pantalla.
+              Envía alertas locales cuando tu mascota necesite cuidados.
             </p>
           </div>
 

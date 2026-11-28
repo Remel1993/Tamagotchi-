@@ -27,6 +27,7 @@ import {
   MiniGameType
 } from '../types/tamagotchi';
 import { STAGES_CONFIG, getStageConfig } from '../services/storage';
+import { formatClockTime } from '../services/clock';
 import { soundManager } from '../services/soundEffects';
 import { haptics } from '../services/haptics';
 import {
@@ -57,6 +58,9 @@ interface TamagotchiDeviceProps {
   onPet: () => void;
   onExitToMenu?: () => void;
   hasMultiplePets?: boolean;
+  clockDate?: Date;
+  clockUse24Hour?: boolean;
+  onOpenClock?: () => void;
 }
 
 export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
@@ -75,7 +79,10 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   onResetNewEgg,
   onPet,
   onExitToMenu,
-  hasMultiplePets = false
+  hasMultiplePets = false,
+  clockDate,
+  clockUse24Hour = true,
+  onOpenClock
 }) => {
   // Navigation & Subscreen states
   const [selectedIconIdx, setSelectedIconIdx] = useState<number | null>(null);
@@ -119,30 +126,72 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   const rhythmDurations = [2000, 1650, 1350, 1050, 800];
   const currentRhythmDuration = rhythmDurations[gameRound - 1] || 1400;
 
-  // Animation frame loop refs
+  // Animation frame loop & timer refs
   const fallTimerRef = useRef<number | null>(null);
   const rhythmTimerRef = useRef<number | null>(null);
   const startTimeRef = useRef<number>(0);
-  const countdownIntervalRef = useRef<any>(null);
+  const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const miniGameTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dialogueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Fresh refs to avoid stale closures inside rAF loops and timeouts
+  const playerLaneRef = useRef<0 | 1 | 2>(playerLane);
+  playerLaneRef.current = playerLane;
+  const targetLaneRef = useRef<0 | 1 | 2>(targetLane);
+  targetLaneRef.current = targetLane;
+  const gameScoreRef = useRef<number>(gameScore);
+  gameScoreRef.current = gameScore;
+  const gameRoundRef = useRef<number>(gameRound);
+  gameRoundRef.current = gameRound;
+  const sparkProgressRef = useRef<number>(sparkProgress);
+  sparkProgressRef.current = sparkProgress;
+  const rhythmProgressRef = useRef<number>(rhythmBeatProgress);
+  rhythmProgressRef.current = rhythmBeatProgress;
 
   // Animation temporary states
   const [animationType, setAnimationType] = useState<ActiveScreen | null>(null);
 
   const stageConfig = getStageConfig(state.stage, state.species);
 
+  const clearMiniGameTimers = () => {
+    if (fallTimerRef.current !== null) {
+      cancelAnimationFrame(fallTimerRef.current);
+      fallTimerRef.current = null;
+    }
+    if (rhythmTimerRef.current !== null) {
+      cancelAnimationFrame(rhythmTimerRef.current);
+      rhythmTimerRef.current = null;
+    }
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current);
+      countdownIntervalRef.current = null;
+    }
+    if (miniGameTimeoutRef.current) {
+      clearTimeout(miniGameTimeoutRef.current);
+      miniGameTimeoutRef.current = null;
+    }
+  };
+
   // --- GAME 1: Falling spark physics loop ---
   useEffect(() => {
     if (activeScreen !== 'game' || activeGameType !== 'sparks_catcher' || sparkPhase !== 'playing' || gameIsFinished) {
-      if (fallTimerRef.current) cancelAnimationFrame(fallTimerRef.current);
+      if (fallTimerRef.current !== null) {
+        cancelAnimationFrame(fallTimerRef.current);
+        fallTimerRef.current = null;
+      }
       return;
     }
 
     startTimeRef.current = performance.now();
+    sparkProgressRef.current = 0;
     setSparkProgress(0);
 
     const updateFall = (now: number) => {
       const elapsed = now - startTimeRef.current;
       const progress = Math.min(100, (elapsed / currentSparkDuration) * 100);
+      sparkProgressRef.current = progress;
       setSparkProgress(progress);
 
       if (progress >= 100) {
@@ -155,12 +204,15 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     fallTimerRef.current = requestAnimationFrame(updateFall);
 
     return () => {
-      if (fallTimerRef.current) cancelAnimationFrame(fallTimerRef.current);
+      if (fallTimerRef.current !== null) {
+        cancelAnimationFrame(fallTimerRef.current);
+        fallTimerRef.current = null;
+      }
     };
-  }, [activeScreen, activeGameType, gameRound, sparkPhase, gameIsFinished]);
+  }, [activeScreen, activeGameType, gameRound, sparkPhase, gameIsFinished, currentSparkDuration]);
 
   const handleSparkHitBottom = () => {
-    if (playerLane === targetLane) {
+    if (playerLaneRef.current === targetLaneRef.current) {
       triggerSparkCatchSuccess();
     } else {
       triggerSparkCatchFail();
@@ -168,38 +220,53 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   };
 
   const triggerSparkCatchSuccess = () => {
-    if (fallTimerRef.current) cancelAnimationFrame(fallTimerRef.current);
+    if (fallTimerRef.current !== null) {
+      cancelAnimationFrame(fallTimerRef.current);
+      fallTimerRef.current = null;
+    }
+    if (miniGameTimeoutRef.current) clearTimeout(miniGameTimeoutRef.current);
     setSparkPhase('caught');
     soundManager.playGameRoundWin();
-    const newScore = gameScore + 1;
+    const newScore = gameScoreRef.current + 1;
+    gameScoreRef.current = newScore;
     setGameScore(newScore);
 
-    setTimeout(() => {
+    miniGameTimeoutRef.current = setTimeout(() => {
+      miniGameTimeoutRef.current = null;
       advanceSparkNextRound(newScore);
     }, 850);
   };
 
   const triggerSparkCatchFail = () => {
-    if (fallTimerRef.current) cancelAnimationFrame(fallTimerRef.current);
+    if (fallTimerRef.current !== null) {
+      cancelAnimationFrame(fallTimerRef.current);
+      fallTimerRef.current = null;
+    }
+    if (miniGameTimeoutRef.current) clearTimeout(miniGameTimeoutRef.current);
     setSparkPhase('missed');
     soundManager.playGameRoundLose();
 
-    setTimeout(() => {
-      advanceSparkNextRound(gameScore);
+    const currentScore = gameScoreRef.current;
+    miniGameTimeoutRef.current = setTimeout(() => {
+      miniGameTimeoutRef.current = null;
+      advanceSparkNextRound(currentScore);
     }, 850);
   };
 
   const advanceSparkNextRound = (currentScore: number) => {
-    if (gameRound >= 5) {
+    if (gameRoundRef.current >= 5) {
       setGameIsFinished(true);
       finishMiniGame(currentScore >= 3);
     } else {
-      setGameRound((prev) => prev + 1);
-      setTargetLane((prev) => {
-        const lanes: (0 | 1 | 2)[] = [0, 1, 2];
-        const available = lanes.filter((l) => l !== prev);
-        return available[Math.floor(Math.random() * available.length)];
-      });
+      const nextRound = gameRoundRef.current + 1;
+      gameRoundRef.current = nextRound;
+      setGameRound(nextRound);
+      const lanes: (0 | 1 | 2)[] = [0, 1, 2];
+      const available = lanes.filter((l) => l !== targetLaneRef.current);
+      const nextTarget = available[Math.floor(Math.random() * available.length)];
+      targetLaneRef.current = nextTarget;
+      setTargetLane(nextTarget);
+      sparkProgressRef.current = 0;
       setSparkPhase('playing');
       setSparkProgress(0);
     }
@@ -209,9 +276,10 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     if (sparkPhase !== 'playing') return;
     haptics.tap();
     soundManager.playBeep(1200, 0.02);
+    playerLaneRef.current = lane;
     setPlayerLane(lane);
 
-    if (lane === targetLane && sparkProgress >= 30) {
+    if (lane === targetLaneRef.current && sparkProgressRef.current >= 30) {
       triggerSparkCatchSuccess();
     }
   };
@@ -232,7 +300,10 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
       soundManager.playBeep(880 + (3 - count) * 150, 0.04);
 
       if (count <= 0) {
-        clearInterval(countdownIntervalRef.current);
+        if (countdownIntervalRef.current) {
+          clearInterval(countdownIntervalRef.current);
+          countdownIntervalRef.current = null;
+        }
         setLrPhase('choice');
       }
     }, 600);
@@ -240,6 +311,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   const handleMakeLeftRightGuess = (side: 'left' | 'right') => {
     if (lrPhase !== 'choice') return;
+    if (miniGameTimeoutRef.current) clearTimeout(miniGameTimeoutRef.current);
     setLrPlayerGuess(side);
     setLrPhase('reveal');
 
@@ -248,21 +320,25 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     setLrPetDirection(petChoice);
 
     const isMatch = side === petChoice;
-    const newScore = isMatch ? gameScore + 1 : gameScore;
+    const newScore = isMatch ? gameScoreRef.current + 1 : gameScoreRef.current;
 
     if (isMatch) {
       soundManager.playGameRoundWin();
+      gameScoreRef.current = newScore;
       setGameScore(newScore);
     } else {
       soundManager.playGameRoundLose();
     }
 
-    setTimeout(() => {
-      if (gameRound >= 5) {
+    miniGameTimeoutRef.current = setTimeout(() => {
+      miniGameTimeoutRef.current = null;
+      if (gameRoundRef.current >= 5) {
         setGameIsFinished(true);
         finishMiniGame(newScore >= 3);
       } else {
-        setGameRound((prev) => prev + 1);
+        const nextRound = gameRoundRef.current + 1;
+        gameRoundRef.current = nextRound;
+        setGameRound(nextRound);
         startLeftRightRound();
       }
     }, 1100);
@@ -273,21 +349,25 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   useEffect(() => {
     if (activeScreen !== 'game' || activeGameType !== 'rhythm_dance' || rhythmPhase !== 'playing' || gameIsFinished) {
-      if (rhythmTimerRef.current) cancelAnimationFrame(rhythmTimerRef.current);
+      if (rhythmTimerRef.current !== null) {
+        cancelAnimationFrame(rhythmTimerRef.current);
+        rhythmTimerRef.current = null;
+      }
       return;
     }
 
     startTimeRef.current = performance.now();
+    rhythmProgressRef.current = 0;
     setRhythmBeatProgress(0);
     setRhythmNoteSymbol(rhythmNotes[(gameRound - 1) % rhythmNotes.length]);
 
     const updateRhythm = (now: number) => {
       const elapsed = now - startTimeRef.current;
       const progress = Math.min(100, (elapsed / currentRhythmDuration) * 100);
+      rhythmProgressRef.current = progress;
       setRhythmBeatProgress(progress);
 
       if (progress >= 100) {
-        // Reached end without hitting
         triggerRhythmMiss();
       } else {
         rhythmTimerRef.current = requestAnimationFrame(updateRhythm);
@@ -297,15 +377,18 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     rhythmTimerRef.current = requestAnimationFrame(updateRhythm);
 
     return () => {
-      if (rhythmTimerRef.current) cancelAnimationFrame(rhythmTimerRef.current);
+      if (rhythmTimerRef.current !== null) {
+        cancelAnimationFrame(rhythmTimerRef.current);
+        rhythmTimerRef.current = null;
+      }
     };
-  }, [activeScreen, activeGameType, gameRound, rhythmPhase, gameIsFinished]);
+  }, [activeScreen, activeGameType, gameRound, rhythmPhase, gameIsFinished, currentRhythmDuration]);
 
   const handleRhythmTap = () => {
     if (rhythmPhase !== 'playing') return;
 
-    // Target hit sweet spot: between 68% and 88% travel towards left target
-    if (rhythmBeatProgress >= 65 && rhythmBeatProgress <= 90) {
+    // Hit sweet spot aligned with left dance circle (65% to 98% travel)
+    if (rhythmProgressRef.current >= 65 && rhythmProgressRef.current <= 98) {
       triggerRhythmHit();
     } else {
       triggerRhythmMiss();
@@ -313,33 +396,48 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
   };
 
   const triggerRhythmHit = () => {
-    if (rhythmTimerRef.current) cancelAnimationFrame(rhythmTimerRef.current);
+    if (rhythmTimerRef.current !== null) {
+      cancelAnimationFrame(rhythmTimerRef.current);
+      rhythmTimerRef.current = null;
+    }
+    if (miniGameTimeoutRef.current) clearTimeout(miniGameTimeoutRef.current);
     setRhythmPhase('hit');
     soundManager.playGameRoundWin();
-    const newScore = gameScore + 1;
+    const newScore = gameScoreRef.current + 1;
+    gameScoreRef.current = newScore;
     setGameScore(newScore);
 
-    setTimeout(() => {
+    miniGameTimeoutRef.current = setTimeout(() => {
+      miniGameTimeoutRef.current = null;
       advanceRhythmNextRound(newScore);
     }, 850);
   };
 
   const triggerRhythmMiss = () => {
-    if (rhythmTimerRef.current) cancelAnimationFrame(rhythmTimerRef.current);
+    if (rhythmTimerRef.current !== null) {
+      cancelAnimationFrame(rhythmTimerRef.current);
+      rhythmTimerRef.current = null;
+    }
+    if (miniGameTimeoutRef.current) clearTimeout(miniGameTimeoutRef.current);
     setRhythmPhase('missed');
     soundManager.playGameRoundLose();
 
-    setTimeout(() => {
-      advanceRhythmNextRound(gameScore);
+    const currentScore = gameScoreRef.current;
+    miniGameTimeoutRef.current = setTimeout(() => {
+      miniGameTimeoutRef.current = null;
+      advanceRhythmNextRound(currentScore);
     }, 850);
   };
 
   const advanceRhythmNextRound = (currentScore: number) => {
-    if (gameRound >= 5) {
+    if (gameRoundRef.current >= 5) {
       setGameIsFinished(true);
       finishMiniGame(currentScore >= 3);
     } else {
-      setGameRound((prev) => prev + 1);
+      const nextRound = gameRoundRef.current + 1;
+      gameRoundRef.current = nextRound;
+      setGameRound(nextRound);
+      rhythmProgressRef.current = 0;
       setRhythmPhase('playing');
       setRhythmBeatProgress(0);
     }
@@ -360,7 +458,10 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Start selected game
   const launchMiniGame = (gameType: MiniGameType) => {
+    clearMiniGameTimers();
     setActiveGameType(gameType);
+    gameRoundRef.current = 1;
+    gameScoreRef.current = 0;
     setGameRound(1);
     setGameScore(0);
     setGameIsFinished(false);
@@ -368,6 +469,9 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
     if (gameType === 'sparks_catcher') {
       const randomInitialLane = Math.floor(Math.random() * 3) as 0 | 1 | 2;
+      playerLaneRef.current = 1;
+      targetLaneRef.current = randomInitialLane;
+      sparkProgressRef.current = 0;
       setPlayerLane(1);
       setTargetLane(randomInitialLane);
       setSparkPhase('playing');
@@ -376,6 +480,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
       setLrSelectedSide('left');
       startLeftRightRound();
     } else if (gameType === 'rhythm_dance') {
+      rhythmProgressRef.current = 0;
       setRhythmPhase('playing');
       setRhythmBeatProgress(0);
     }
@@ -441,19 +546,13 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     { id: 'attention', label: 'Atención', symbol: '🚨', desc: 'Llamada de alerta de la mascota' }
   ];
 
-  const animTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dialogueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // Reset transient screens/timers when switching between pets
   useEffect(() => {
     if (animTimeoutRef.current) {
       clearTimeout(animTimeoutRef.current);
       animTimeoutRef.current = null;
     }
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current);
-      countdownIntervalRef.current = null;
-    }
+    clearMiniGameTimers();
     setActiveScreen('main');
     setSelectedIconIdx(null);
     setCurrentDialogue(null);
@@ -490,30 +589,55 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   useEffect(() => {
     return () => {
+      clearMiniGameTimers();
       if (dialogueTimeoutRef.current) {
         clearTimeout(dialogueTimeoutRef.current);
       }
       if (animTimeoutRef.current) {
         clearTimeout(animTimeoutRef.current);
       }
-      if (countdownIntervalRef.current) {
-        clearInterval(countdownIntervalRef.current);
+      if (toastTimeoutRef.current) {
+        clearTimeout(toastTimeoutRef.current);
       }
     };
   }, []);
 
   const showToast = (msg: string) => {
+    if (toastTimeoutRef.current) {
+      clearTimeout(toastTimeoutRef.current);
+    }
     setSpeechToast(msg);
-    setTimeout(() => setSpeechToast(null), 3000);
+    toastTimeoutRef.current = setTimeout(() => {
+      setSpeechToast(null);
+      toastTimeoutRef.current = null;
+    }, 3000);
   };
+
+  const prevPetsCountRef = useRef<number>(state.petsGivenCount || 0);
+  const prevPetIdRef = useRef<string | undefined>(state.id);
+
+  // Trigger petting dialogue whenever petsGivenCount increments (from LCD tap or "Acariciar" button)
+  useEffect(() => {
+    const currentCount = state.petsGivenCount || 0;
+    if (state.id !== prevPetIdRef.current) {
+      prevPetIdRef.current = state.id;
+      prevPetsCountRef.current = currentCount;
+      displayDialogue(null);
+      return;
+    }
+    if (currentCount > prevPetsCountRef.current) {
+      prevPetsCountRef.current = currentCount;
+      if (!state.isDead && activeScreen === 'main') {
+        const phrase = getContextualDialogue(state, true);
+        displayDialogue(phrase, 3500);
+      }
+    }
+  }, [state.id, state.petsGivenCount, state.isDead, activeScreen]);
 
   // Petting handler with randomized cute phrases & chirps reflecting emotion state
   const triggerPettingWithDialogue = () => {
     if (state.stage === EvolutionStage.DEAD) return;
-
     onPet();
-    const phrase = getContextualDialogue(state, true);
-    displayDialogue(phrase, 3500);
   };
 
   // Periodic ambient pet speech dialogue according to stage, emotion & mood (every ~16s)
@@ -590,6 +714,11 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
       soundManager.playSelect();
       switch (selectedIconIdx) {
         case 0: // Feed
+          if (state.isSleeping) {
+            soundManager.playRefuse();
+            showToast('¡Está durmiendo! Enciende la luz primero.');
+            return;
+          }
           if (state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK) {
             soundManager.playRefuse();
             showToast('¡El huevo absorbe calor, aún no come sólidos!');
@@ -658,6 +787,11 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
           break;
 
         case 6: // Discipline
+          if (state.isSleeping) {
+            soundManager.playRefuse();
+            showToast('¡Está durmiendo!');
+            return;
+          }
           if (state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK) {
             soundManager.playRefuse();
             showToast('¡El huevo está incubando con tranquilidad!');
@@ -701,7 +835,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
         setActiveScreen('main');
         setSelectedIconIdx(null);
       } else if (activeGameType === 'sparks_catcher' && sparkPhase === 'playing') {
-        if (playerLane === targetLane && sparkProgress >= 25) {
+        if (playerLaneRef.current === targetLaneRef.current && sparkProgressRef.current >= 25) {
           triggerSparkCatchSuccess();
         }
       } else if (activeGameType === 'left_right' && lrPhase === 'choice') {
@@ -718,6 +852,12 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
     soundManager.playCancel();
 
     if (activeScreen !== 'main') {
+      clearMiniGameTimers();
+      if (animTimeoutRef.current) {
+        clearTimeout(animTimeoutRef.current);
+        animTimeoutRef.current = null;
+      }
+      setGameIsFinished(false);
       setActiveScreen('main');
       setSelectedIconIdx(null);
       return;
@@ -894,49 +1034,6 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
 
   // Render Food Selection Screen
   const renderFoodSelect = () => {
-    const isEgg = state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK;
-    if (isEgg) {
-      return (
-        <div className="w-full h-full flex flex-col items-center justify-center space-y-2 p-2.5">
-          <span className="text-xs font-black uppercase tracking-wider border-b-2 border-current pb-0.5">
-            - CALOR VITAL DEL HUEVO -
-          </span>
-          <div className="flex items-center justify-around w-full px-2">
-            {/* Hand Warmth */}
-            <div
-              className={`flex flex-col items-center p-2 rounded-lg border-2 transition-all cursor-pointer ${
-                foodChoice === 'meal'
-                  ? 'border-current font-black scale-105 bg-black/10'
-                  : 'border-transparent opacity-60'
-              }`}
-              onClick={() => setFoodChoice('meal')}
-            >
-              <span className="text-2xl">🤲</span>
-              <span className="text-[10px] font-black mt-1">DAR CALOR</span>
-              <span className="text-[8px] opacity-75">+Calor de tus manos</span>
-            </div>
-
-            {/* Nest Warmth */}
-            <div
-              className={`flex flex-col items-center p-2 rounded-lg border-2 transition-all cursor-pointer ${
-                foodChoice === 'snack'
-                  ? 'border-current font-black scale-105 bg-black/10'
-                  : 'border-transparent opacity-60'
-              }`}
-              onClick={() => setFoodChoice('snack')}
-            >
-              <span className="text-2xl">🪺</span>
-              <span className="text-[10px] font-black mt-1">ARROPAR</span>
-              <span className="text-[8px] opacity-75">+Nido protegido</span>
-            </div>
-          </div>
-          <div className="text-[9px] text-center font-bold">
-            [A] Cambiar • [B] Transferir Calor • [C] Volver
-          </div>
-        </div>
-      );
-    }
-
     const isDog = state.species === 'dog';
     return (
       <div className="w-full h-full flex flex-col items-center justify-center space-y-3 p-3">
@@ -1409,7 +1506,7 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
               {rhythmPhase === 'playing' && (
                 <div
                   style={{
-                    left: `${Math.max(16, 100 - rhythmBeatProgress * 0.85)}%`,
+                    left: `${Math.max(8, 92 - rhythmBeatProgress * 0.84)}%`,
                     position: 'absolute'
                   }}
                   className="text-3xl z-20 filter drop-shadow-md pointer-events-none"
@@ -1783,16 +1880,34 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                 </div>
 
                 {/* Bottom Screen Info / Attention Prompt (Pinned cleanly to bottom) */}
-                <div className="w-full flex items-center justify-between z-10 text-[9px] font-bold pt-1 px-1 border-t border-black/15 bg-black/5 rounded-b-lg shrink-0">
-                  <span className="opacity-80 flex items-center gap-1">
-                    <span>{stageConfig.name}</span>
+                <div className="w-full flex items-center justify-between gap-1 z-10 text-[9px] font-bold pt-1 px-1 border-t border-black/15 bg-black/5 rounded-b-lg shrink-0">
+                  <span className="opacity-80 flex items-center gap-1 min-w-0 truncate">
+                    <span className="truncate">{stageConfig.name}</span>
                   </span>
+
+                  {clockDate && (
+                    <button
+                      type="button"
+                      data-testid="lcd-clock-button"
+                      onClick={() => {
+                        haptics.tap();
+                        soundManager.playBeep(1100, 0.02);
+                        onOpenClock?.();
+                      }}
+                      title="Toca para ajustar la hora del reloj"
+                      aria-label="Ajustar reloj del dispositivo"
+                      className="px-1.5 py-0.5 rounded bg-black/10 hover:bg-black/20 font-mono text-[9px] font-black tabular-nums whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition-colors"
+                    >
+                      🕒 {formatClockTime(clockDate, { use24Hour: clockUse24Hour, includeSeconds: true })}
+                    </button>
+                  )}
+
                   {state.isDead ? (
-                    <span className="text-red-500 font-black animate-pulse">
+                    <span className="text-red-500 font-black animate-pulse whitespace-nowrap shrink-0">
                       ¡FALLECIDO! PULSA B
                     </span>
                   ) : state.isSleeping ? (
-                    <span className="opacity-90 font-mono text-[9px] flex items-center gap-1">
+                    <span className="opacity-90 font-mono text-[9px] flex items-center gap-1 whitespace-nowrap shrink-0">
                       <span>💤 Duerme</span>
                       {state.sleepStartSeconds !== undefined && (
                         <span>
@@ -1801,16 +1916,16 @@ export const TamagotchiDevice: React.FC<TamagotchiDeviceProps> = ({
                       )}
                     </span>
                   ) : state.isSick ? (
-                    <span className="text-red-600 font-black animate-bounce">
+                    <span className="text-red-600 font-black animate-bounce whitespace-nowrap shrink-0">
                       ¡ENFERMO! 💉
                     </span>
                   ) : state.poopCount > 0 ? (
-                    <span className="text-amber-800 font-bold inline-flex items-center">
+                    <span className="text-amber-800 font-bold inline-flex items-center whitespace-nowrap shrink-0">
                       {state.poopCount} Popó(s)
                       <BathDuckIcon className="w-3.5 h-3.5 ml-1" />
                     </span>
                   ) : (
-                    <span className="opacity-75 font-mono">Peso: {state.weightGrams}g</span>
+                    <span className="opacity-75 font-mono whitespace-nowrap shrink-0">Peso: {state.weightGrams}g</span>
                   )}
                 </div>
               </>

@@ -10,6 +10,7 @@ import {
   Lock,
   Moon,
   Plus,
+  Settings2,
   Sun,
   Sunrise,
   Sunset,
@@ -25,7 +26,8 @@ import {
   DayNightTimeOfDay,
   THEME_CONFIGS
 } from '../types/tamagotchi';
-import { getStageConfig, getDayNightTimeOfDay, getSimulatedDate } from '../services/storage';
+import { getStageConfig, getDayNightTimeOfDay } from '../services/storage';
+import { formatClockTime } from '../services/clock';
 import { soundManager } from '../services/soundEffects';
 import { haptics } from '../services/haptics';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -40,12 +42,15 @@ interface WelcomeScreenProps {
   theme: DeviceTheme;
   soundEnabled: boolean;
   timeOfDay?: DayNightTimeOfDay;
-  onCycleTimeOfDay: () => void;
+  clockDate: Date;
+  clockUse24Hour: boolean;
+  onOpenClock: () => void;
   onStartGame: () => void;
   onOpenZumbaTab: () => void;
   onOpenProgressTab: () => void;
   onOpenGraveyard: () => void;
   onOpenNewPet: () => void;
+  onOpenManagePets: () => void;
   onOpenGuide: () => void;
   onOpenNotifications: () => void;
   onToggleSound: () => void;
@@ -60,12 +65,15 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   theme,
   soundEnabled,
   timeOfDay: externalTimeOfDay,
-  onCycleTimeOfDay,
+  clockDate,
+  clockUse24Hour,
+  onOpenClock,
   onStartGame,
   onOpenZumbaTab,
   onOpenProgressTab,
   onOpenGraveyard,
   onOpenNewPet,
+  onOpenManagePets,
   onOpenGuide,
   onOpenNotifications,
   onToggleSound,
@@ -73,11 +81,11 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
 }) => {
   const hasActiveGame = externalHasActiveGame ?? !state.isDead;
   const { isInstallable, isInstalled, install } = usePWAInstall();
-  const simDate = getSimulatedDate(state);
-  const timeOfDay = externalTimeOfDay || getDayNightTimeOfDay(simDate);
-  const currentTimeStr = `${String(simDate.getHours()).padStart(2, '0')}:${String(
-    simDate.getMinutes()
-  ).padStart(2, '0')}`;
+  const timeOfDay = externalTimeOfDay || getDayNightTimeOfDay(clockDate);
+  const currentTimeStr = formatClockTime(clockDate, {
+    use24Hour: clockUse24Hour,
+    includeSeconds: true
+  });
 
   const stageConfig = getStageConfig(state.stage, state.species);
   const isEgg = !state.isDead && state.species !== 'dog' && state.stage < EvolutionStage.BABY_CHICK;
@@ -141,8 +149,11 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={onCycleTimeOfDay}
-            aria-label={`Cambiar ciclo día/noche (${dayNightInfo.label})`}
+            onClick={() => {
+              haptics.tap();
+              onOpenClock();
+            }}
+            aria-label={`Ajustar reloj (${currentTimeStr})`}
             className="min-h-[44px] px-3 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-slate-200 flex items-center gap-1.5 cursor-pointer active:scale-95"
           >
             {dayNightInfo.icon}
@@ -314,18 +325,33 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </motion.div>
 
         {/* Active Pet Summary Card */}
-        <div className="w-full bg-slate-900/90 backdrop-blur-md rounded-3xl border border-slate-800 px-4 py-3 text-center space-y-1">
-          <div className="text-base font-bold text-slate-50 flex items-center justify-center gap-2">
-            <span>{state.isDead ? '🕊️' : state.species === 'dog' ? '🐶' : '🐣'}</span>
-            <span>{state.name}</span>
+        <div className="w-full bg-slate-900/90 backdrop-blur-md rounded-3xl border border-slate-800 px-4 py-3 flex items-center justify-between gap-2">
+          <div className="min-w-0 text-left space-y-0.5">
+            <div className="text-base font-bold text-slate-50 flex items-center gap-2">
+              <span>{state.isDead ? '🕊️' : state.species === 'dog' ? '🐶' : '🐣'}</span>
+              <span className="truncate">{state.name}</span>
+            </div>
+            <p className="text-xs text-slate-300 tabular-nums truncate">
+              {state.isDead
+                ? `Gen ${state.generation} · Memorial en Cementerio`
+                : `Gen ${state.generation} · Día ${state.ageDays}/7 · ${stageConfig.name} · ${
+                    isEgg ? `${eggTemp}°C` : `Salud ${currentHealth}%`
+                  }`}
+            </p>
           </div>
-          <p className="text-xs text-slate-300 tabular-nums">
-            {state.isDead
-              ? `Gen ${state.generation} · Memorial guardado en el Cementerio`
-              : `Gen ${state.generation} · Día ${state.ageDays}/7 · ${stageConfig.name} · ${
-                  isEgg ? `${eggTemp}°C` : `Salud ${currentHealth}%`
-                }`}
-          </p>
+          <button
+            type="button"
+            onClick={() => {
+              haptics.tap();
+              soundManager.playSelect();
+              onOpenManagePets();
+            }}
+            aria-label="Administrar mascotas"
+            className="min-h-[40px] px-3 py-1.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 active:scale-95"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            <span>Administrar</span>
+          </button>
         </div>
 
         {/* Primary CTA */}
